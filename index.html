@@ -69,10 +69,34 @@ main{padding:16px;max-width:1400px;margin:0 auto}
 .card .unit{font-size:11px;color:var(--muted);white-space:nowrap;overflow:hidden;text-overflow:ellipsis;margin-top:1px}
 .card .prev{font-size:11px;font-weight:600;color:var(--accent);white-space:nowrap;overflow:hidden;text-overflow:ellipsis;margin-top:1px}
 .card .meta{font-size:12px;color:var(--muted);display:flex;gap:4px;flex-wrap:wrap;align-items:center;margin-top:2px}
-.tag{font-size:10.5px;font-weight:700;padding:1px 6px;border-radius:99px;border:1px solid currentColor;cursor:pointer;opacity:.35;background:transparent;line-height:1.5}
+.tag{font-size:10.5px;font-weight:700;padding:1px 6px;border-radius:99px;border:1px solid currentColor;cursor:pointer;opacity:.4;background:transparent;line-height:1.5}
 .tag.on{opacity:1}
 .pcb{font-size:11px;cursor:help}
 .tag.n{color:var(--new)} .tag.d{color:var(--dc)} .tag.c{color:var(--cx)}
+.tag.n.on{background:var(--new);border-color:var(--new);color:var(--panel)} .tag.d.on{background:var(--dc);border-color:var(--dc);color:var(--panel)} .tag.c.on{background:var(--cx);border-color:var(--cx);color:var(--panel)}
+.stats .sn b{color:var(--new)} .stats .sd b{color:var(--dc)} .stats .sc b{color:var(--cx)}
+/* one-tap assign: one button per resident, ★ Me first, ↩ back to Unassigned */
+.assign{display:flex;gap:3px;flex-wrap:wrap;margin-top:4px}
+.assign button{font-size:11px;font-weight:600;line-height:1.4;padding:1px 6px;min-width:22px;border-radius:6px;color:var(--muted)}
+.assign button.on{background:var(--accent);border-color:var(--accent);color:#fff}
+.assign button.back{border-color:transparent;background:transparent}
+/* compact view: one line per patient */
+body.compact .board{grid-template-columns:repeat(auto-fit,minmax(300px,1fr))}
+body.compact .cards{gap:3px;padding:6px}
+body.compact .card{padding:3px 4px 3px 8px;gap:8px}
+body.compact .card .bed{font-size:14px;min-width:48px;letter-spacing:0}
+body.compact .card .who{display:flex;align-items:center;gap:6px;flex-wrap:wrap}
+body.compact .card .name{flex:1 1 70px;min-width:0;font-size:13px}
+body.compact .card .meta{margin-top:0;flex-wrap:nowrap}
+body.compact .card .assign{margin-top:0;flex-wrap:nowrap}
+body.compact .card .age,body.compact .card .unit,body.compact .card .prev{display:none}
+body.compact .card .actions{flex-direction:row}
+body.compact .card .actions .ghost{padding:2px 4px}
+@media (pointer:fine){ body.compact .card .handle{display:none} }
+#clear{margin-left:14px}
+#clear:hover{color:var(--danger)}
+.toast.act{pointer-events:auto}
+.toast button{margin-left:10px;padding:2px 10px;font-size:13px;font-weight:600;background:transparent;color:inherit;border-color:currentColor}
 .card .actions{display:flex;flex-direction:column;gap:0}
 .handle{touch-action:none;cursor:grab;color:var(--muted);font-size:16px;padding:4px 2px;line-height:1}
 .ghostcard{position:fixed;pointer-events:none;z-index:100;opacity:.9;transform:rotate(2deg);box-shadow:0 8px 24px rgba(0,0,0,.2)}
@@ -864,6 +888,7 @@ return {pdfLines:pdfLines,parseCensus:parseCensus,isPdf:isPdf,build:build,print:
   <div class="settings">
     <label class="toggle">Cap per resident <input id="cap" type="number" min="1" max="30" value="7"></label>
     <label class="toggle"><input id="initials" type="checkbox"> Initials only</label>
+    <label class="toggle" title="One line per patient"><input id="compact" type="checkbox"> Compact</label>
   </div>
   <button id="addRes">+ Resident</button>
   <button id="auto">Auto-split</button>
@@ -936,13 +961,15 @@ function loadPrefs(){
       residents = p.residents.map(n=>({id:"r"+(uid++),name:String(n),noRounds:off.has(String(n)),isMe:p.me===String(n)}));
       if(p.cap) $("#cap").value = p.cap;
       if(p.layout) $("#layout").value = p.layout;
+      setCompact(!!p.compact);
       return;
     }
   }catch(e){}
   residents = [{id:"r"+(uid++),name:"Resident 1"},{id:"r"+(uid++),name:"Resident 2"}];
 }
+function setCompact(on){ $("#compact").checked=on; document.body.classList.toggle("compact",on); }
 function savePrefs(){
-  try{ localStorage.setItem("split.prefs",JSON.stringify({residents:residents.map(r=>r.name),noRounds:residents.filter(r=>r.noRounds).map(r=>r.name),me:(residents.find(r=>r.isMe)||{}).name||"",cap:+$("#cap").value||7,layout:$("#layout").value})); }catch(e){}
+  try{ localStorage.setItem("split.prefs",JSON.stringify({residents:residents.map(r=>r.name),noRounds:residents.filter(r=>r.noRounds).map(r=>r.name),me:(residents.find(r=>r.isMe)||{}).name||"",cap:+$("#cap").value||7,layout:$("#layout").value,compact:$("#compact").checked})); }catch(e){}
 }
 
 // ---------- parsing ----------
@@ -1125,7 +1152,12 @@ function displayName(n){
   return (first[0]||"") + "." + (last[0]||"") + ".";
 }
 function byOwner(o){ return patients.filter(p=>p.owner===o).sort((a,b)=>bedKey(a.bed)<bedKey(b.bed)?-1:1); }
-function toast(msg){ const t=$("#toast"); t.textContent=msg; t.classList.add("show"); clearTimeout(t._h); t._h=setTimeout(()=>t.classList.remove("show"),1800); }
+function toast(msg, action){
+  const t=$("#toast"); t.textContent=msg; t.classList.toggle("act",!!action);
+  if(action){ const b=document.createElement("button"); b.textContent=action.label;
+    b.onclick=()=>{ t.classList.remove("show","act"); action.run(); }; t.appendChild(b); }
+  t.classList.add("show"); clearTimeout(t._h); t._h=setTimeout(()=>t.classList.remove("show","act"), action?6000:1800);
+}
 function esc(s){ return String(s??"").replace(/[&<>"]/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;"}[c])); }
 
 // ---------- My Beds check (only for the column marked ★ Me) ----------
@@ -1202,26 +1234,49 @@ function render(){
     return `<div class="col ${c.pool?"pool":""}" data-drop="${c.id}">
       <div class="col-head" data-head="${c.id}">
         <div class="col-title">${title}${countHtml}</div>
-        ${c.pool?"":`<div class="stats"><span>New <b>${nn}</b></span><span>D/C <b>${dd}</b></span><span>Complex <b>${cc}</b></span></div>`}
+        ${c.pool?"":`<div class="stats"><span class="sn">New <b>${nn}</b></span><span class="sd">D/C <b>${dd}</b></span><span class="sc">Complex <b>${cc}</b></span></div>`}
       </div>
       ${GAS && c.isMe && n ? myBedsHtml(list) : ""}
       <div class="cards">${list.map(cardHtml).join("") || `<div class="empty">${c.pool?(patients.length?"All assigned ✓":"Paste the list above"):"Drag patients here"}</div>`}</div>
     </div>`;
   }).join("");
 }
+// Shortest start of each name that no other resident shares (Di / Da); "Dr." is skipped.
+// Names that only differ later ("Resident 1/2") use word initials (R1 / R2).
+function resLabels(){
+  const names = residents.map(r=>(r.name||"").replace(/^\s*dr\.?\s+/i,"").trim()||"?");
+  const low = names.map(n=>n.toLowerCase());
+  const lab = names.map((n,i)=>{
+    for(let k=1;k<=Math.min(3,n.length);k++){
+      const pre=low[i].slice(0,k);
+      if(low.every((m,j)=>j===i||!m.startsWith(pre))) return n.charAt(0).toUpperCase()+n.slice(1,k);
+    }
+    return n.split(/\s+/).map(w=>w.charAt(0).toUpperCase()).join("").slice(0,4);
+  });
+  // still a tie (same initials or same name): add a number
+  return lab.map((l,i)=>lab.filter(x=>x===l).length>1 ? l+(lab.slice(0,i).filter(x=>x===l).length+1) : l);
+}
+function assignHtml(owner){
+  const labs = resLabels();
+  const order = residents.map((r,i)=>({r,l:labs[i]})).sort((a,b)=>(b.r.isMe?1:0)-(a.r.isMe?1:0));
+  return order.map(({r,l})=>`<button class="${r.id===owner?"on":""}" data-assign="${r.id}" title="${r.id===owner?"With ":"Assign to "}${esc(r.name)}">${r.isMe?"★ ":""}${esc(l)}</button>`).join("")
+    + (owner!==POOL?`<button class="back" data-assign="${POOL}" title="Back to Unassigned">↩</button>`:"");
+}
+function refreshAssign(){ document.querySelectorAll(".assign").forEach(el=>{ el.innerHTML=assignHtml(el.dataset.owner); }); }
 function cardHtml(p){
   const needs = !p.bed || !p.name || p.age==null;
   return `<div class="card ${needs?"needs":""} ${selectedId===p.id?"selected":""}" data-id="${p.id}" style="--floor:${floorColor(p.bed, p.unit)}">
     <div class="bed">${esc(p.bed||"?")}</div>
     <div class="who">
       <div class="name">${esc(displayName(p.name))}</div>
-      <div class="meta">${p.age!=null?esc(p.age)+"y"+(p.sex?" "+esc(p.sex):""):"<span style='color:var(--warn)'>age ?</span>"}
+      <div class="meta"><span class="age">${p.age!=null?esc(p.age)+"y"+(p.sex?" "+esc(p.sex):""):"<span style='color:var(--warn)'>age ?</span>"}</span>
         <button class="tag n ${p.tags.n?"on":""}" data-tag="n" title="New admission">N</button>
         <button class="tag d ${p.tags.d?"on":""}" data-tag="d" title="Possible discharge">D</button>
         <button class="tag c ${p.tags.c?"on":""}" data-tag="c" title="Complex / sick">C</button>
         ${p.pc?`<span class="pcb" title="Meditech labs/vitals loaded — printed on the back of the rounds card">🧪</span>`:""}
         ${p.ai?`<span class="pcb" title="AI summary loaded: ${esc([p.ai.dx.length+" Dx", p.ai.pmh?"PMH":"", p.ai.meds.length+" meds", p.ai.img.length+" imaging"].filter(Boolean).join(", "))}">🤖</span>`:""}
       </div>
+      <div class="assign" data-owner="${p.owner}">${assignHtml(p.owner)}</div>
       ${p.unit?`<div class="unit">${esc(p.unit)}</div>`:""}
       ${p.prev?`<div class="prev" title="Had this patient on the last saved split">↩ ${esc(p.prev)}</div>`:""}
     </div>
@@ -1555,17 +1610,23 @@ $("#forget").onclick = () => {
 };
 $("#clear").onclick = () => {
   if(!patients.length) return;
+  const saved = {patients, colors:{...floorColorMap}};
   patients=[]; selectedId=null; for(const k in floorColorMap) delete floorColorMap[k];
-  render(); toast("List cleared");
+  render();
+  toast(`Cleared ${saved.patients.length} patients`, {label:"Undo", run:()=>{
+    if(patients.length){ toast("New patients were added — not undone"); return; }
+    patients = saved.patients; Object.assign(floorColorMap, saved.colors); render(); toast("Restored");
+  }});
 };
 $("#addRes").onclick = () => { residents.push({id:"r"+(uid++),name:"Resident "+(residents.length+1)}); savePrefs(); render(); };
 $("#cap").onchange = () => { savePrefs(); render(); };
 $("#layout").onchange = savePrefs;
 $("#initials").onchange = render;
+$("#compact").onchange = () => { setCompact($("#compact").checked); savePrefs(); };
 
 $("#board").addEventListener("input", e=>{
   const id = e.target.dataset.rename; if(!id) return;
-  residents.find(r=>r.id===id).name = e.target.value; savePrefs();
+  residents.find(r=>r.id===id).name = e.target.value; savePrefs(); refreshAssign();
 });
 $("#board").addEventListener("click", e=>{
   const t = e.target;
@@ -1585,6 +1646,7 @@ $("#board").addEventListener("click", e=>{
     residents = residents.filter(r=>r.id!==id); savePrefs(); render(); return;
   }
   const card = t.closest(".card");
+  if(t.dataset.assign && card){ move(card.dataset.id, t.dataset.assign); return; }
   if(t.dataset.tag && card){ const p=patients.find(x=>x.id===card.dataset.id); p.tags[t.dataset.tag]=!p.tags[t.dataset.tag]; render(); return; }
   if(t.hasAttribute("data-edit") && card){ openEdit(card.dataset.id); return; }
   if(t.tagName==="INPUT") return;
