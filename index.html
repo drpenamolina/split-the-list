@@ -1140,7 +1140,7 @@ function parsePiece(line, cols){
   return out;
 }
 
-// Census report format (Epic/HCA "Team" list): records like
+// Census report format (Epic "Team" list): records like
 // "LAST, FIRST M 68Y Female LOS:7.5H Attending, Name MD <acct> <mrn> <payer> <dx> VR.213.A Inpatient",
 // grouped under "<Hospital>.<UNIT NAME>(n)" headers, with page footers mixed in.
 const REPORT_PT = /\b([A-ZÁÉÍÓÚÑ][A-ZÁÉÍÓÚÑ'\-]*(?: [A-ZÁÉÍÓÚÑ][A-ZÁÉÍÓÚÑ'\-]*){0,2}), ([A-ZÁÉÍÓÚÑ][A-ZÁÉÍÓÚÑ'\-]*(?: [A-ZÁÉÍÓÚÑ][A-ZÁÉÍÓÚÑ'\-]*){0,2}) (\d{1,3}) ?Y(?:O|RS?)? (Male|Female|M|F)\b/g;
