@@ -337,7 +337,7 @@ function parseRounding(lines){
     var all=tidyLine(ln.replace("\t"," ")),m;
     if((m=R_PT.exec(all))){
       var nm=m[4].split(","),name=clean(nm[0]).toUpperCase()+", "+clean(nm.slice(1).join(" ")).toUpperCase();
-      cur={room:fmtRoom(m[1]+"."+m[2]+"."+m[3]),name:name,age:m[5],sex:titleSex(m[6]),dob:"",acct:m[7]||"",att:"",dx:"",flag:"",unit:unit,adm:null,_s:0};
+      cur={room:fmtRoom(m[1]+"."+m[2]+"."+m[3]),name:name,age:m[5],sex:titleSex(m[6]),dob:"",acct:m[7]||"",mrn:m[7]||"",att:"",dx:"",flag:"",unit:unit,adm:null,_s:0};
       out.push(cur);return;
     }
     if(R_SKIP.test(all)){if(cur&&cur._s<2) cur._s=2;return;}
@@ -351,7 +351,7 @@ function parseRounding(lines){
   });
   var bad=0;
   out.forEach(function(r){if(!r.room){r.flag="CHECK";bad++;}delete r._s;});
-  return {rows:out,bad:bad,expected:units?expected:null};
+  return {rows:out,bad:bad,expected:units?expected:null,kind:"rounding"};
 }
 function parseCensus(lines){
   if(isRounding(lines)) return parseRounding(lines);
@@ -370,13 +370,13 @@ function parseCensus(lines){
     if(cur._wrap){cur._wrap=false;if(/^[A-Za-zÀ-ÿ'’.\- ]+$/.test(all)){cur.name=clean(cur.name+" "+all);return;}}
     if(cur._s===0){cur.att=fmtAtt(all);cur._s=1;return;}
     var ids=C_IDS.exec(all);
-    if(cur._s===1&&ids){cur.acct=ids[1];cur._s=2;return;}
+    if(cur._s===1&&ids){cur.acct=ids[1];cur.mrn=ids[2];cur._s=2;return;}
     if(C_BED.test(L)){if(cur._s<3){cur.room=fmtRoom(L.replace(/:/g,"."));if(/observation/i.test(R)) cur.flag="OBS";cur._s=3;}return;}
     if(cur._s===2&&R) cur.dx=clean(cur.dx+" "+R);
   });
   var bad=0,rep=reportTime(lines.join(" "));
   out.forEach(function(r){if(!r.room||!r.acct){r.flag=r.flag||"CHECK";bad++;}r.adm=losAdmit(r._los,rep);delete r._s;delete r._los;delete r._wrap;});
-  return {rows:out,bad:bad,expected:expected};
+  return {rows:out,bad:bad,expected:expected,kind:"census"};
 }
 
 /* ---------------- Meditech "24 Hour Data" PDF ----------------
@@ -877,7 +877,85 @@ function print(groups,opts){
 }
 window.addEventListener("afterprint",function(){document.body.classList.remove("rp-on");});
 
-return {pdfLines:pdfLines,parseCensus:parseCensus,isPdf:isPdf,build:build,print:print,
+/* ---------------- What changed since the last list ----------------
+   Each upload is kept in THIS browser only, as salted SHA-256 codes of the record number and
+   the name (never the name or number itself) plus the room, for 14 days. Today's list is
+   compared with the most recent list from an earlier day of the same kind (Rounding List or
+   census) and the same hospital (told apart by the letters the record numbers start with). */
+var LISTS_KEY="rounds.lists.v1",LISTS_DAYS=14;
+function localDay(d){d=d||new Date();return d.getFullYear()+"-"+("0"+(d.getMonth()+1)).slice(-2)+"-"+("0"+d.getDate()).slice(-2);}
+function roomKey(r){return String(r||"").toUpperCase().replace(/[^A-Z0-9]/g,"");}
+function loadLists(){
+  var st=null;try{st=JSON.parse(localStorage.getItem(LISTS_KEY)||"null");}catch(e){}
+  if(!st||!st.salt||!Array.isArray(st.lists)){
+    var b=new Uint8Array(16);crypto.getRandomValues(b);
+    st={salt:Array.prototype.map.call(b,function(x){return ("0"+x.toString(16)).slice(-2);}).join(""),lists:[]};
+  }
+  return st;
+}
+function hash(salt,v){
+  if(!v) return Promise.resolve("");
+  return crypto.subtle.digest("SHA-256",new TextEncoder().encode(salt+"|"+v)).then(function(buf){
+    return Array.prototype.slice.call(new Uint8Array(buf),0,12).map(function(x){return ("0"+x.toString(16)).slice(-2);}).join("");
+  });
+}
+function siteOf(items){
+  var n={};items.forEach(function(it){var m=/^[A-Z]{1,4}/.exec(String(it.mrn||"").toUpperCase());if(m) n[m[0]]=(n[m[0]]||0)+1;});
+  var best="?",c=0;Object.keys(n).forEach(function(k){if(n[k]>c){best=k;c=n[k];}});return best;
+}
+// items: [{name, mrn, room, adm}] in list order; kind: "rounding" | "census".
+// -> Promise of {since:"YYYY-MM-DD"|null, marks:[{isNew, from}], newCount, moved, gone:[rooms]}
+// and saves this list as today's (replacing an earlier upload from today).
+function compareLists(items,kind){
+  var st=loadLists(),today=localDay(),site=siteOf(items);
+  var nameKey=function(n){return clean(n).toUpperCase().replace(/[^A-Z,]/g,"");};
+  return Promise.all(items.map(function(it){
+    return Promise.all([hash(st.salt,String(it.mrn||"").toUpperCase()),hash(st.salt,nameKey(it.name))]);
+  })).then(function(hs){
+    var cur=items.map(function(it,i){return {m:hs[i][0],n:hs[i][1],r:it.room||""};});
+    var prev=st.lists.filter(function(l){return l.kind===kind&&l.date<today&&(l.site===site||l.site==="?"||site==="?");})
+      .sort(function(a,b){return a.date<b.date?1:-1;})[0];
+    var out={since:prev?prev.date:null,marks:[],newCount:0,moved:0,gone:[]};
+    if(prev){
+      var used={};
+      cur.forEach(function(c){
+        var j=-1;
+        for(var k=0;k<prev.entries.length;k++){
+          if(used[k]) continue;var e=prev.entries[k];
+          if(c.m&&e.m?c.m===e.m:c.n&&c.n===e.n){j=k;break;}
+        }
+        var mk={isNew:j<0,from:""};
+        if(j>=0){used[j]=1;if(roomKey(prev.entries[j].r)!==roomKey(c.r)&&prev.entries[j].r){mk.from=prev.entries[j].r;out.moved++;}}
+        else out.newCount++;
+        out.marks.push(mk);
+      });
+      prev.entries.forEach(function(e,k){if(!used[k]) out.gone.push(e.r||"?");});
+    }else{
+      // nothing to compare with on this computer: new = admitted today or yesterday
+      var y=new Date();y.setHours(0,0,0,0);y.setDate(y.getDate()-1);
+      items.forEach(function(it){var n=it.adm!=null&&it.adm>=y.getTime();out.marks.push({isNew:n,from:""});if(n) out.newCount++;});
+    }
+    var cutoff=localDay(new Date(Date.now()-LISTS_DAYS*864e5));
+    st.lists=st.lists.filter(function(l){return l.date>=cutoff&&!(l.date===today&&l.kind===kind&&l.site===site);});
+    st.lists.push({date:today,kind:kind,site:site,entries:cur});
+    try{localStorage.setItem(LISTS_KEY,JSON.stringify(st));}catch(e){}
+    return out;
+  });
+}
+function sinceLabel(d){
+  if(!d) return "";var p=d.split("-");
+  return new Date(+p[0],+p[1]-1,+p[2]).toLocaleDateString("en-US",{weekday:"short",month:"numeric",day:"numeric"});
+}
+// One line for the top of a list: "Since Mon 11/30: ★ 3 new · ↪ 1 moved · Gone: 410-A, 238-B"
+function changesLine(c){
+  if(!c) return "";
+  if(!c.since) return c.newCount?"★ "+c.newCount+" new (admitted today or yesterday)":"";
+  var parts=["★ "+c.newCount+" new"];if(c.moved) parts.push("↪ "+c.moved+" moved");
+  parts.push(c.gone.length?"Gone: "+c.gone.join(", "):"none gone");
+  return "Since "+sinceLabel(c.since)+": "+parts.join(" · ");
+}
+
+return {compareLists:compareLists,changesLine:changesLine,pdfLines:pdfLines,parseCensus:parseCensus,isPdf:isPdf,build:build,print:print,
   readPrechart:readPrechart,parseSummary:parseSummary,matchSummary:matchSummary,summaryDialog:summaryDialog,AI_PROMPT:AI_PROMPT,reportTime:reportTime,losAdmit:losAdmit,losLabel:losLabel,parseDaily:parseDaily,matchPrechart:matchPrechart,sameRoom:sameRoom,vitalsHtml:vitalsHtml,otherLabs:otherLabs};
 })();
 </script>
@@ -1280,6 +1358,7 @@ function cardHtml(p){
       <div class="assign" data-owner="${p.owner}">${assignHtml(p.owner)}</div>
       ${p.unit?`<div class="unit">${esc(p.unit)}</div>`:""}
       ${p.prev?`<div class="prev" title="Had this patient on the last saved split">↩ ${esc(p.prev)}</div>`:""}
+      ${p.moved?`<div class="prev" title="Was in another room on the last list">↪ from ${esc(p.moved)}</div>`:""}
     </div>
     <div class="actions">
       <span class="handle" title="Drag">⋮⋮</span>
@@ -1498,7 +1577,28 @@ function runRecs(recs, text){
     render();
   });
 }
-$("#parse").onclick = () => runParse($("#raw").value);
+$("#parse").onclick = () => {
+  const before = new Set(patients.map(p=>p.id));
+  runParse($("#raw").value);
+  if(!demoLoading) markChanges("census", patients.filter(p=>!before.has(p.id)).map(p=>p.id));
+};
+// What changed since the last list loaded on this computer (Rounds.compareLists; codes only,
+// in this browser). Patients new since then get the N flag; moved ones show "↪ from 349-A".
+let demoLoading = false;
+async function markChanges(kind, freshIds){
+  if(!patients.length) return;
+  try{
+    const c = await Rounds.compareLists(patients.map(p=>({name:p.name, mrn:p.info?.mrn||p.info?.acct||"", room:p.bed, adm:p.adm})), kind);
+    const fresh = new Set(freshIds||[]);
+    patients.forEach((p,i)=>{
+      const m = c.marks[i]; p.moved = m.from || "";
+      if(m.isNew && fresh.has(p.id)) p.tags.n = true;
+    });
+    const line = Rounds.changesLine(c);
+    if(line) $("#parseInfo").insertAdjacentHTML("beforeend", ` <b>${esc(line)}</b>`);
+    render();
+  }catch(e){}
+}
 
 // ---------- PDF upload ----------
 // Read in this browser by the shared reader in Rounds.html; the file is never uploaded.
@@ -1524,6 +1624,7 @@ async function readPdf(file){
       }), text);
     } else runParse(text);
     attachDetails(patients.filter(p=>!before.has(p.id)), census.rows);
+    markChanges(census.rows.length ? census.kind : "census", patients.filter(p=>!before.has(p.id)).map(p=>p.id));
   }catch(err){ info.textContent="Could not read the PDF: "+err.message; }
 }
 function attachDetails(list, census){
@@ -1535,7 +1636,7 @@ function attachDetails(list, census){
     if(i<0) continue;
     used.add(i);
     const c = census[i];
-    p.info = {att:c.att, acct:c.acct, dx:c.dx, obs:c.flag==="OBS"};
+    p.info = {att:c.att, acct:c.acct, mrn:c.mrn||"", dx:c.dx, obs:c.flag==="OBS"};
     if(!p.sex) p.sex = c.sex;
     if(p.adm==null) p.adm = c.adm;
   }
@@ -1599,7 +1700,7 @@ $("#addOne").onclick = () => openEdit(null);
 $("#demo").onclick = () => {
   // invented patients, same layout as the Epic team census
   $("#raw").value = "VR Team Z (6) General Hospital.2 West Surgical Unit(2) PRUEBA, ANA 68Y Female LOS:7.5H Doctor uno, Pedro H MD VR2025000001 VR00000001 MANAGED MEDICARE DEHYDRATION,UTI VR.213.A Inpatient EJEMPLO, ROSA M 56Y Female LOS:23.0H Doctor uno, Pedro H MD VR2025000002 VR00000002 SELF PAY COMPLICATED UTI, 4MM STONE VR.218.B Inpatient General Hospital.PROGRESSIVE CARE UNIT(1) FICTICIO GOMEZ, LUIS L 69Y Male LOS:6D Doctor dos, Ana M MD VR2025000003 VR00000003 WORKERS COMPENSATION PTX,RIB FX VR.226.B Inpatient General Hospital.2 EAST CARDIAC UNIT(2) DEMO, JOSE 77Y Male LOS:4D Doctor uno, Pedro H MD VR2025000004 HA00000004 FEDERAL PROGRAMS RECTAL BLEEDING VR.259.01 Inpatient CASO, MARIA E 76Y Female LOS:2D Doctor uno, Pedro H MD Report created on 11/04/2026 11:09 PM Page 1 of 3 VR2025000005 VR00000005 MANAGED MEDICARE PLEURAL EFFUSION VR.260.A Inpatient General Hospital.3 CENTRAL STROKE(1) MODELO, JUAN E 37Y Male LOS:21.1H Doctor uno, Pedro H MD VR2025000006 MEDICARE VR.353.01 VR00000006 PANCYTOPENIA Inpatient Report created on 11/04/2026 11:09 PM Page 3 of 3";
-  $("#parse").click();
+  demoLoading = true; $("#parse").click(); demoLoading = false;
 };
 $("#auto").onclick = autoAssign;
 $("#copy").onclick = copyText;
