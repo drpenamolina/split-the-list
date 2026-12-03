@@ -154,6 +154,83 @@ dialog input{width:100%;padding:7px 9px;border:1px solid var(--line);border-radi
   #printArea td.seen{width:20pt;padding-left:0;padding-right:0}
   #printArea .box{display:inline-block;width:11pt;height:11pt;border:1.2pt solid #000;vertical-align:-2pt}
 }
+/* ---------- Visual refresh: white cards on light gray, hairline borders, outline buttons,
+   line icons (inline SVG sprite below, nothing loaded from outside). ---------- */
+:root{--line2:#d4d9e1;--hair:.5px solid var(--line2);--soft-blue:#e8f0fd;--amber:#b45309;
+  --labs:#0f766e;--labs-soft:#e3f5f2;--ai:#6d28d9;--ai-soft:#f0eafd}
+@media (prefers-color-scheme: dark){
+  :root{--line2:#3a4250;--soft-blue:#1f2b40;--amber:#fbbf24;--labs:#5eead4;--labs-soft:#123330;--ai:#c4b5fd;--ai-soft:#2a2142}
+}
+[hidden]{display:none!important}
+.i{width:16px;height:16px;fill:none;stroke:currentColor;stroke-width:2;stroke-linecap:round;stroke-linejoin:round;flex:none;pointer-events:none}
+.i.fill{fill:currentColor}
+header{background:transparent;border-bottom:0;padding:14px 16px 2px;max-width:1400px;margin:0 auto}
+header .top{gap:8px}
+header a.back{display:inline-flex;align-items:center;gap:4px}
+.step{background:var(--panel);border:var(--hair);border-radius:12px;padding:10px 12px}
+.step.now{border-color:var(--accent);box-shadow:0 0 0 .5px var(--accent)}
+.step .st,.step.now .st{font-size:11px;font-weight:600;color:var(--muted);letter-spacing:.05em;margin-bottom:8px;display:flex;align-items:center}
+.step .num{width:18px;height:18px;background:var(--soft-blue);color:var(--accent);font-weight:700;margin-right:6px}
+.step.now .num{background:var(--accent);color:#fff}
+header button,header select,header a.icon,details.gear summary,.input-panel button,dialog .row button{
+  height:32px;display:inline-flex;align-items:center;gap:6px;padding:0 12px;border:var(--hair);border-radius:8px;
+  background:var(--panel);color:var(--ink);font-size:13.5px;line-height:1;box-shadow:none}
+header button:hover,header select:hover,header a.icon:hover,details.gear summary:hover,.input-panel button:hover{border-color:var(--accent)}
+header button.primary,.input-panel button.primary,dialog .row button.primary{background:var(--accent);border-color:var(--accent);color:#fff}
+header a.icon,details.gear summary{width:32px;padding:0;justify-content:center;color:var(--muted)}
+header a.icon .i,details.gear summary .i{width:17px;height:17px}
+header #undo:disabled{opacity:.4;cursor:default;border-color:var(--line2)}
+.input-panel button.ghost{border-color:transparent;background:transparent;color:var(--muted)}
+#layout{height:32px;padding:0 8px}
+.step .sb.extras{margin-top:10px;padding-top:10px;border-top:1px dashed var(--line2);gap:8px}
+.extras .xl{font-size:11px;font-weight:600;letter-spacing:.05em;text-transform:uppercase;color:var(--muted);margin-right:2px}
+header #pcBtn{background:var(--labs-soft);color:var(--labs);border-color:transparent;border-radius:99px}
+header #aiBtn{background:var(--ai-soft);color:var(--ai);border-color:transparent;border-radius:99px}
+header #pcBtn:hover{border-color:var(--labs)} header #aiBtn:hover{border-color:var(--ai)}
+details.gear .menu{border:var(--hair);box-shadow:0 4px 14px rgba(20,30,50,.08)}
+details.gear .menu button{width:100%}
+#clear{margin-left:0}
+.input-panel{border:var(--hair);box-shadow:none}
+.input-panel .drop{border:1.5px dashed var(--line2);border-radius:10px;padding:18px 12px;display:flex;flex-direction:column;align-items:center;gap:6px;font-size:14px}
+.input-panel .drop .i{width:26px;height:26px;stroke-width:1.6}
+.input-panel .drop .tap{color:var(--accent);text-decoration:underline;text-underline-offset:2px;font-weight:600}
+a.link{display:inline-flex;align-items:center;gap:5px}
+.col{border:var(--hair);box-shadow:none}
+.col.pool{border:1px dashed var(--line2)}
+.col-head{border-bottom:var(--hair)}
+.count.near{color:var(--amber)}
+/* per-resident cap: the number after "/" is editable; empty = the Cap in step 2 */
+.rcap{width:2.1em;font:inherit;color:inherit;background:transparent;border:1px solid transparent;border-radius:4px;padding:0 1px;-moz-appearance:textfield;appearance:textfield}
+.rcap::-webkit-inner-spin-button,.rcap::-webkit-outer-spin-button{-webkit-appearance:none;margin:0}
+.rcap::placeholder{color:inherit;opacity:1}
+.rcap:hover,.rcap:focus{border-color:var(--line2);outline:none;background:var(--bg)}
+.rcap.set{text-decoration:underline dotted;text-underline-offset:3px}
+.count{display:inline-flex;align-items:baseline}
+.rcap{width:1.5em;padding:0;margin-left:1px}
+.count.over .rcap,.count.over .rcap::placeholder{color:var(--danger)}
+.count.near .rcap,.count.near .rcap::placeholder{color:var(--amber)}
+.col-title .ghost{display:inline-flex;align-items:center;gap:3px}
+.col-title [data-copyres]{color:var(--muted)}
+.card{border:.5px solid var(--line2);border-left:4px solid var(--floor,var(--line2))}
+.card .actions .ghost,.handle{display:inline-flex;align-items:center;justify-content:center;color:var(--muted)}
+.handle .i{width:15px;height:15px}
+/* lock: Auto-split leaves a locked patient where it is */
+.card .actions .lock{opacity:.3}
+.card .actions .lock:hover{opacity:.8}
+.card .actions .lock.on{opacity:1;color:var(--accent)}
+.card.locked{background:linear-gradient(90deg,var(--accent-soft),var(--panel) 40%)}
+.card .prev{display:flex;align-items:center;gap:3px}
+.card .prev .i,.pcb .i{width:13px;height:13px}
+.pcb{display:inline-flex;color:var(--muted)}
+.assign button{display:inline-flex;align-items:center;gap:2px}
+.assign .i{width:11px;height:11px}
+@media (max-width:600px){
+  header button,header select,header a.icon,details.gear summary,.input-panel button{height:40px}
+  header a.icon,details.gear summary{width:40px}
+  .assign button{min-height:32px;min-width:36px;font-size:12px}
+  .tag{padding:3px 8px}
+  .card .actions .ghost,.handle{min-width:32px;min-height:32px}
+}
 </style>
 <!-- Shared by Print.html (Rounds sheet) and Split.html, which include it with a
      printing scriptlet that calls HtmlService.createHtmlOutputFromFile('Rounds').
@@ -987,17 +1064,42 @@ return {compareLists:compareLists,changesLine:changesLine,pdfLines:pdfLines,pars
 
 </head>
 <body>
+<svg width="0" height="0" style="position:absolute" aria-hidden="true">
+  <symbol id="i-upload" viewBox="0 0 24 24"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="17 8 12 3 7 8"/><line x1="12" x2="12" y1="3" y2="15"/></symbol>
+  <symbol id="i-cloud" viewBox="0 0 24 24"><path d="M12 13v8"/><path d="M4 14.9A7 7 0 1 1 15.7 8h1.8a4.5 4.5 0 0 1 2.5 8.24"/><path d="m8 17 4-4 4 4"/></symbol>
+  <symbol id="i-file" viewBox="0 0 24 24"><path d="M15 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V7Z"/><path d="M14 2v4a2 2 0 0 0 2 2h4"/><path d="M16 13H8"/><path d="M16 17H8"/><path d="M10 9H8"/></symbol>
+  <symbol id="i-sliders" viewBox="0 0 24 24"><line x1="21" x2="14" y1="4" y2="4"/><line x1="10" x2="3" y1="4" y2="4"/><line x1="21" x2="12" y1="12" y2="12"/><line x1="8" x2="3" y1="12" y2="12"/><line x1="21" x2="16" y1="20" y2="20"/><line x1="12" x2="3" y1="20" y2="20"/><line x1="14" x2="14" y1="2" y2="6"/><line x1="8" x2="8" y1="10" y2="14"/><line x1="16" x2="16" y1="18" y2="22"/></symbol>
+  <symbol id="i-printer" viewBox="0 0 24 24"><path d="M6 18H4a2 2 0 0 1-2-2v-5a2 2 0 0 1 2-2h16a2 2 0 0 1 2 2v5a2 2 0 0 1-2 2h-2"/><path d="M6 9V3a1 1 0 0 1 1-1h10a1 1 0 0 1 1 1v6"/><rect x="6" y="14" width="12" height="8" rx="1"/></symbol>
+  <symbol id="i-noprint" viewBox="0 0 24 24"><path d="M6 18H4a2 2 0 0 1-2-2v-5a2 2 0 0 1 2-2h16a2 2 0 0 1 2 2v5a2 2 0 0 1-2 2h-2"/><path d="M6 9V3a1 1 0 0 1 1-1h10a1 1 0 0 1 1 1v6"/><rect x="6" y="14" width="12" height="8" rx="1"/><path d="M2 2l20 20"/></symbol>
+  <symbol id="i-copy" viewBox="0 0 24 24"><rect width="14" height="14" x="8" y="8" rx="2"/><path d="M4 16c-1.1 0-2-.9-2-2V4c0-1.1.9-2 2-2h10c1.1 0 2 .9 2 2"/></symbol>
+  <symbol id="i-list" viewBox="0 0 24 24"><line x1="8" x2="21" y1="6" y2="6"/><line x1="8" x2="21" y1="12" y2="12"/><line x1="8" x2="21" y1="18" y2="18"/><line x1="3" x2="3.01" y1="6" y2="6"/><line x1="3" x2="3.01" y1="12" y2="12"/><line x1="3" x2="3.01" y1="18" y2="18"/></symbol>
+  <symbol id="i-userplus" viewBox="0 0 24 24"><path d="M16 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2"/><circle cx="9" cy="7" r="4"/><line x1="19" x2="19" y1="8" y2="14"/><line x1="22" x2="16" y1="11" y2="11"/></symbol>
+  <symbol id="i-shuffle" viewBox="0 0 24 24"><path d="m18 14 4 4-4 4"/><path d="m18 2 4 4-4 4"/><path d="M2 18h2a4 4 0 0 0 3.3-1.7l5.4-7.6A4 4 0 0 1 16 7h6"/><path d="M2 6h2a4 4 0 0 1 3.6 2.2"/><path d="M22 18h-6a4 4 0 0 1-3.3-1.8l-.4-.45"/></symbol>
+  <symbol id="i-flask" viewBox="0 0 24 24"><path d="M10 2v7.5a2 2 0 0 1-.2.9L4.7 20.5a1 1 0 0 0 .9 1.5h12.8a1 1 0 0 0 .9-1.5l-5.1-10.1a2 2 0 0 1-.2-.9V2"/><path d="M8.5 2h7"/><path d="M7 16h10"/></symbol>
+  <symbol id="i-sparkles" viewBox="0 0 24 24"><path d="M9.9 15.5A2 2 0 0 0 8.5 14l-6.1-1.6a.5.5 0 0 1 0-1L8.5 10A2 2 0 0 0 10 8.5l1.5-6.1a.5.5 0 0 1 1 0L14 8.5a2 2 0 0 0 1.5 1.4l6.1 1.6a.5.5 0 0 1 0 1L15.5 14a2 2 0 0 0-1.4 1.4l-1.6 6.2a.5.5 0 0 1-1 0z"/></symbol>
+  <symbol id="i-trash" viewBox="0 0 24 24"><path d="M3 6h18"/><path d="M19 6v14c0 1-1 2-2 2H7c-1 0-2-1-2-2V6"/><path d="M8 6V4c0-1 1-2 2-2h4c1 0 2 1 2 2v2"/></symbol>
+  <symbol id="i-star" viewBox="0 0 24 24"><polygon points="12 2 15.09 8.26 22 9.27 17 14.14 18.18 21.02 12 17.77 5.82 21.02 7 14.14 2 9.27 8.91 8.26 12 2"/></symbol>
+  <symbol id="i-x" viewBox="0 0 24 24"><path d="M18 6 6 18"/><path d="m6 6 12 12"/></symbol>
+  <symbol id="i-pencil" viewBox="0 0 24 24"><path d="M17 3a2.85 2.83 0 1 1 4 4L7.5 20.5 2 22l1.5-5.5Z"/></symbol>
+  <symbol id="i-grip" viewBox="0 0 24 24"><circle cx="9" cy="5" r="1"/><circle cx="9" cy="12" r="1"/><circle cx="9" cy="19" r="1"/><circle cx="15" cy="5" r="1"/><circle cx="15" cy="12" r="1"/><circle cx="15" cy="19" r="1"/></symbol>
+  <symbol id="i-back" viewBox="0 0 24 24"><polyline points="9 14 4 9 9 4"/><path d="M20 20v-7a4 4 0 0 0-4-4H4"/></symbol>
+  <symbol id="i-lock" viewBox="0 0 24 24"><rect width="18" height="11" x="3" y="11" rx="2" ry="2"/><path d="M7 11V7a5 5 0 0 1 10 0v4"/></symbol>
+  <symbol id="i-unlock" viewBox="0 0 24 24"><rect width="18" height="11" x="3" y="11" rx="2" ry="2"/><path d="M7 11V7a5 5 0 0 1 9.9-1"/></symbol>
+  <symbol id="i-undo" viewBox="0 0 24 24"><path d="M9 14 4 9l5-5"/><path d="M4 9h10.5a5.5 5.5 0 0 1 0 11H11"/></symbol>
+  <symbol id="i-plus" viewBox="0 0 24 24"><path d="M5 12h14"/><path d="M12 5v14"/></symbol>
+</svg>
 <header>
   <div class="top">
     <h1>Split patients</h1>
-    <a class="icon" href="clean.html" target="_blank" rel="noopener" title="Clean list" aria-label="Clean list">📝</a>
+    <button id="undo" disabled title="Undo the last change (Ctrl/⌘+Z)"><svg class="i" aria-hidden="true"><use href="#i-undo"/></svg> Undo</button>
+    <a class="icon" href="clean.html" target="_blank" rel="noopener" title="Clean list" aria-label="Clean list"><svg class="i" aria-hidden="true"><use href="#i-file"/></svg></a>
     <details class="gear">
-      <summary title="Settings" aria-label="Settings">⚙</summary>
+      <summary title="Settings" aria-label="Settings"><svg class="i" aria-hidden="true"><use href="#i-sliders"/></svg></summary>
       <div class="menu">
         <label class="toggle"><input id="initials" type="checkbox"> Initials only</label>
         <label class="toggle" title="One line per patient"><input id="compact" type="checkbox"> Compact cards</label>
         <hr>
-        <button id="clear" title="Remove all patients (you can undo)">🗑 Clear all patients</button>
+        <button id="clear" title="Remove all patients (you can undo)"><svg class="i" aria-hidden="true"><use href="#i-trash"/></svg> Clear all patients</button>
       </div>
     </details>
   </div>
@@ -1005,34 +1107,34 @@ return {compareLists:compareLists,changesLine:changesLine,pdfLines:pdfLines,pars
     <div class="step" id="step1">
       <div class="st"><span class="num">1</span> Load list</div>
       <div class="sb">
-        <button id="pdfBtn" title="Read the census PDF directly (more reliable than copy-paste)">📄 Upload PDF</button>
+        <button id="pdfBtn" title="Read the census PDF directly (more reliable than copy-paste)"><svg class="i" aria-hidden="true"><use href="#i-upload"/></svg> Upload PDF</button>
         <input type="file" id="pdfFile" accept="application/pdf,.pdf" hidden>
       </div>
     </div>
     <div class="step" id="step2">
       <div class="st"><span class="num">2</span> Split</div>
       <div class="sb">
-        <button id="addRes">+ Resident</button>
-        <button id="auto">Auto-split</button>
+        <button id="addRes"><svg class="i" aria-hidden="true"><use href="#i-userplus"/></svg> Resident</button>
+        <button id="auto" title="Re-balances everyone who isn't locked. Patients you move by hand get locked."><svg class="i" aria-hidden="true"><use href="#i-shuffle"/></svg> Auto-split</button>
         <label class="toggle settings">Cap <input id="cap" type="number" min="1" max="30" value="7"></label>
       </div>
     </div>
     <div class="step" id="step3">
       <div class="st"><span class="num">3</span> Print / share</div>
       <div class="sb">
-        <button id="copy">Copy list</button>
-        <button id="print" title="Simple list, one page per resident">Print list</button>
+        <button id="copy"><svg class="i" aria-hidden="true"><use href="#i-copy"/></svg> Copy list</button>
+        <button id="print" title="Simple list, one page per resident"><svg class="i" aria-hidden="true"><use href="#i-list"/></svg> Print list</button>
         <select id="layout" title="Rounds sheet format">
           <option value="cards">Cards · 4/sheet, 2-sided</option>
           <option value="wide">Landscape · 3/sheet</option>
         </select>
-        <button id="rounds" title="One set of rounds sheets per resident">🖨 Rounds sheets</button>
+        <button id="rounds" title="One set of rounds sheets per resident"><svg class="i" aria-hidden="true"><use href="#i-printer"/></svg> Rounds sheets</button>
       </div>
-      <div class="sb">
-        <span class="or">Extras for the rounds sheets:</span>
-        <button id="pcBtn" title="Meditech: Daily Review → 24 Hour → print to PDF, one per patient. Select or drop all of them at once; labs and vitals go on the back of each rounds card.">🧪 Labs/Vitals</button>
+      <div class="sb extras">
+        <span class="xl" title="Optional: they add labs/vitals and AI summaries to the rounds sheets">Extras</span>
+        <button id="pcBtn" title="Meditech: Daily Review → 24 Hour → print to PDF, one per patient. Select or drop all of them at once; labs and vitals go on the back of each rounds card."><svg class="i" aria-hidden="true"><use href="#i-flask"/></svg> Labs/Vitals</button>
         <input type="file" id="pcFile" accept="application/pdf,.pdf" multiple hidden>
-        <button id="aiBtn" title="Paste the Copilot/Claude summaries: top 4 Dx, PMH, key meds, imaging. They print on the rounds sheets.">🤖 AI summary</button>
+        <button id="aiBtn" title="Paste the Copilot/Claude summaries: top 4 Dx, PMH, key meds, imaging. They print on the rounds sheets."><svg class="i" aria-hidden="true"><use href="#i-sparkles"/></svg> AI summary</button>
       </div>
     </div>
   </div>
@@ -1041,19 +1143,19 @@ return {compareLists:compareLists,changesLine:changesLine,pdfLines:pdfLines,pars
 <main>
   <section class="input-panel" id="inputPanel">
     <div id="loadArea">
-      <div class="drop" id="drop">📄 Drop the census PDF here or <b>tap to choose</b></div>
+      <div class="drop" id="drop"><svg class="i" aria-hidden="true"><use href="#i-cloud"/></svg><span>Drop the census PDF here or <span class="tap">tap to choose</span></span></div>
       <div class="paste" id="pasteBox" hidden>
         <textarea id="raw" placeholder="Paste the team census text from Epic (Ctrl+A, Ctrl+C on the report, then Ctrl+V)."></textarea>
         <div class="row"><button class="primary" id="parse">Make cards</button></div>
       </div>
       <div class="row">
-        <button id="addOne">+ Add patient</button>
+        <button id="addOne"><svg class="i" aria-hidden="true"><use href="#i-plus"/></svg> Add patient</button>
         <button id="demo" class="ghost">Load fake example</button>
         <a class="link" id="pasteTog">Paste text instead</a>
       </div>
     </div>
     <div class="row">
-      <a class="link" id="again" hidden>📄 Load another list</a>
+      <a class="link" id="again" hidden><svg class="i" aria-hidden="true"><use href="#i-upload"/></svg> Load another list</a>
       <span class="hint" id="parseInfo">Everything stays in this browser and the list is gone when you close the tab. The only thing ever sent to the sheet is room numbers, when you press “Add to My Beds”.</span>
     </div>
     <div class="row">
@@ -1092,6 +1194,8 @@ let selectedId = null;
 let loadOpen = false;   // "Load another list" reopened the load box
 let uid = 1;
 const $ = s => document.querySelector(s);
+// Line icon from the SVG sprite at the top of <body>.
+const ic = (n, cls) => `<svg class="i${cls?" "+cls:""}" aria-hidden="true"><use href="#i-${n}"/></svg>`;
 
 // Only resident names + cap are remembered (no patient data).
 function loadPrefs(){
@@ -1099,7 +1203,8 @@ function loadPrefs(){
     const p = JSON.parse(localStorage.getItem("split.prefs")||"null");
     if(p && Array.isArray(p.residents) && p.residents.length){
       const off = new Set(Array.isArray(p.noRounds)?p.noRounds:[]);
-      residents = p.residents.map(n=>({id:"r"+(uid++),name:String(n),noRounds:off.has(String(n)),isMe:p.me===String(n)}));
+      const caps = p.caps && typeof p.caps==="object" ? p.caps : {};
+      residents = p.residents.map(n=>({id:"r"+(uid++),name:String(n),noRounds:off.has(String(n)),isMe:p.me===String(n),cap:+caps[String(n)]||0}));
       if(p.cap) $("#cap").value = p.cap;
       if(p.layout) $("#layout").value = p.layout;
       setCompact(!!p.compact);
@@ -1110,7 +1215,7 @@ function loadPrefs(){
 }
 function setCompact(on){ $("#compact").checked=on; document.body.classList.toggle("compact",on); }
 function savePrefs(){
-  try{ localStorage.setItem("split.prefs",JSON.stringify({residents:residents.map(r=>r.name),noRounds:residents.filter(r=>r.noRounds).map(r=>r.name),me:(residents.find(r=>r.isMe)||{}).name||"",cap:+$("#cap").value||7,layout:$("#layout").value,compact:$("#compact").checked})); }catch(e){}
+  try{ localStorage.setItem("split.prefs",JSON.stringify({residents:residents.map(r=>r.name),noRounds:residents.filter(r=>r.noRounds).map(r=>r.name),me:(residents.find(r=>r.isMe)||{}).name||"",caps:Object.fromEntries(residents.filter(r=>r.cap).map(r=>[r.name,r.cap])),cap:+$("#cap").value||7,layout:$("#layout").value,compact:$("#compact").checked})); }catch(e){}
 }
 
 // ---------- parsing ----------
@@ -1301,6 +1406,24 @@ function toast(msg, action){
 }
 function esc(s){ return String(s??"").replace(/[&<>"]/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;"}[c])); }
 
+// ---------- undo (memory only, last 30 changes; gone when the tab closes) ----------
+const undoStack = [], UNDO_MAX = 30;
+function snap(label){
+  undoStack.push({label, patients:structuredClone(patients), residents:structuredClone(residents), colors:{...floorColorMap}});
+  if(undoStack.length > UNDO_MAX) undoStack.shift();
+  $("#undo").disabled = false;
+}
+function undo(){
+  const u = undoStack.pop();
+  if(!u){ toast("Nothing to undo"); return; }
+  patients = u.patients; residents = u.residents;
+  for(const k in floorColorMap) delete floorColorMap[k];
+  Object.assign(floorColorMap, u.colors);
+  selectedId = null; savePrefs(); render();
+  $("#undo").disabled = !undoStack.length;
+  toast(`Undone: ${u.label}`);
+}
+
 // ---------- My Beds check (only for the column marked ★ Me) ----------
 // Reads the Active beds from the sheet and compares rooms. Nothing is written unless
 // "Add to My Beds" is pressed, and then only the room number (what My Beds stores anyway).
@@ -1368,10 +1491,13 @@ function render(){
     const title = c.pool
       ? `<span class="pool-name">Unassigned</span>`
       : `<input value="${esc(c.name)}" data-rename="${c.id}" aria-label="Resident name">
-         ${GAS?`<button class="ghost metog ${c.isMe?"on":""}" data-me="${c.id}" title="${c.isMe?"This is you: your rooms are compared with My Beds. Click to unset.":"Mark as you, to compare your rooms with My Beds"}">${c.isMe?"★ Me":"☆ Me"}</button>`:""}
-         <button class="ghost rtog ${c.noRounds?"off":""}" data-rtoggle="${c.id}" title="${c.noRounds?"No rounds sheet for this resident (remembered). Click to turn it on.":"Gets rounds sheets. Click if this resident doesn't want them (remembered)."}">🖨${c.noRounds?"✗":"✓"}</button>
-         <button class="ghost" data-remove="${c.id}" title="Remove resident">✕</button>`;
-    const countHtml = c.pool ? `<span class="count">${n}</span>` : `<span class="count ${n>cap?"over":""}">${n}/${cap}</span>`;
+         ${GAS?`<button class="ghost metog ${c.isMe?"on":""}" data-me="${c.id}" title="${c.isMe?"This is you: your rooms are compared with My Beds. Click to unset.":"Mark as you, to compare your rooms with My Beds"}">${ic("star", c.isMe?"fill":"")} Me</button>`:""}
+         <button class="ghost rtog ${c.noRounds?"off":""}" data-rtoggle="${c.id}" title="${c.noRounds?"No rounds sheet for this resident (remembered). Click to turn it on.":"Gets rounds sheets. Click if this resident doesn't want them (remembered)."}">${ic(c.noRounds?"noprint":"printer")}</button>
+         <button class="ghost" data-copyres="${c.id}" title="Copy only ${esc(c.name)}'s list">${ic("copy")}</button>
+         <button class="ghost" data-remove="${c.id}" title="Remove resident">${ic("x")}</button>`;
+    const lim = c.cap || cap;
+    const countHtml = c.pool ? `<span class="count">${n}</span>`
+      : `<span class="count ${n>lim?"over":n>=lim-1&&n?"near":""}">${n}/<input class="rcap ${c.cap?"set":""}" data-rcap="${c.id}" type="number" min="1" max="30" inputmode="numeric" value="${c.cap||""}" placeholder="${cap}" aria-label="Cap for ${esc(c.name)}" title="${c.cap?`Own cap for this resident (the Cap for everyone is ${cap}). Clear it to use that.`:"Tap to give this resident their own cap (empty = the Cap in step 2)"}"></span>`;
     return `<div class="col ${c.pool?"pool":""}" data-drop="${c.id}">
       <div class="col-head" data-head="${c.id}">
         <div class="col-title">${title}${countHtml}</div>
@@ -1418,13 +1544,13 @@ function resLabels(){
 function assignHtml(owner){
   const labs = resLabels();
   const order = residents.map((r,i)=>({r,l:labs[i]})).sort((a,b)=>(b.r.isMe?1:0)-(a.r.isMe?1:0));
-  return order.map(({r,l})=>`<button class="${r.id===owner?"on":""}" data-assign="${r.id}" title="${r.id===owner?"With ":"Assign to "}${esc(r.name)}">${r.isMe?"★ ":""}${esc(l)}</button>`).join("")
-    + (owner!==POOL?`<button class="back" data-assign="${POOL}" title="Back to Unassigned">↩</button>`:"");
+  return order.map(({r,l})=>`<button class="${r.id===owner?"on":""}" data-assign="${r.id}" title="${r.id===owner?"With ":"Assign to "}${esc(r.name)}">${r.isMe?ic("star","fill"):""}${esc(l)}</button>`).join("")
+    + (owner!==POOL?`<button class="back" data-assign="${POOL}" title="Back to Unassigned">${ic("back")}</button>`:"");
 }
 function refreshAssign(){ document.querySelectorAll(".assign").forEach(el=>{ el.innerHTML=assignHtml(el.dataset.owner); }); }
 function cardHtml(p){
   const needs = !p.bed || !p.name || p.age==null;
-  return `<div class="card ${needs?"needs":""} ${selectedId===p.id?"selected":""}" data-id="${p.id}" style="--floor:${floorColor(p.bed, p.unit)}">
+  return `<div class="card ${needs?"needs":""} ${p.locked?"locked":""} ${selectedId===p.id?"selected":""}" data-id="${p.id}" style="--floor:${floorColor(p.bed, p.unit)}">
     <div class="bed">${esc(p.bed||"?")}</div>
     <div class="who">
       <div class="name">${esc(displayName(p.name))}</div>
@@ -1432,23 +1558,25 @@ function cardHtml(p){
         <button class="tag n ${p.tags.n?"on":""}" data-tag="n" title="New admission">N</button>
         <button class="tag d ${p.tags.d?"on":""}" data-tag="d" title="Possible discharge">D</button>
         <button class="tag c ${p.tags.c?"on":""}" data-tag="c" title="Complex / sick">C</button>
-        ${p.pc?`<span class="pcb" title="Meditech labs/vitals loaded — printed on the back of the rounds card">🧪</span>`:""}
-        ${p.ai?`<span class="pcb" title="AI summary loaded: ${esc([p.ai.dx.length+" Dx", p.ai.pmh?"PMH":"", p.ai.meds.length+" meds", p.ai.img.length+" imaging"].filter(Boolean).join(", "))}">🤖</span>`:""}
+        ${p.pc?`<span class="pcb" title="Meditech labs/vitals loaded — printed on the back of the rounds card">${ic("flask")}</span>`:""}
+        ${p.ai?`<span class="pcb" title="AI summary loaded: ${esc([p.ai.dx.length+" Dx", p.ai.pmh?"PMH":"", p.ai.meds.length+" meds", p.ai.img.length+" imaging"].filter(Boolean).join(", "))}">${ic("sparkles")}</span>`:""}
       </div>
       <div class="assign" data-owner="${p.owner}">${assignHtml(p.owner)}</div>
       ${p.unit?`<div class="unit">${esc(p.unit)}</div>`:""}
-      ${p.prev?`<div class="prev" title="Had this patient on the last saved split">↩ ${esc(p.prev)}</div>`:""}
+      ${p.prev?`<div class="prev" title="Had this patient on the last saved split">${ic("back")} ${esc(p.prev)}</div>`:""}
       ${p.moved?`<div class="prev" title="Was in another room on the last list">↪ from ${esc(p.moved)}</div>`:""}
     </div>
     <div class="actions">
-      <span class="handle" title="Drag">⋮⋮</span>
-      <button class="ghost" data-edit title="Edit">✎</button>
+      <span class="handle" title="Drag">${ic("grip")}</span>
+      <button class="ghost" data-edit title="Edit">${ic("pencil")}</button>
+      ${p.owner!==POOL?`<button class="ghost lock ${p.locked?"on":""}" data-lock title="${p.locked?"Locked: Auto-split keeps this patient here. Click to unlock.":"Lock: Auto-split will keep this patient here"}">${ic(p.locked?"lock":"unlock")}</button>`:""}
     </div>
   </div>`;
 }
 
 // ---------- actions ----------
 function addPatients(recs){
+  if(recs.length) snap("load list");
   const existing = new Set(patients.map(p=>(p.bed||"")+"|"+(p.name||"")));
   let added=0;
   for(const r of recs){
@@ -1460,9 +1588,13 @@ function addPatients(recs){
   }
   return added;
 }
+// Moves made by hand (drag, tap, R1/R2 buttons) lock the patient there, so the next
+// Auto-split doesn't undo them. Back to Unassigned unlocks.
 function move(pid, owner){
   const p = patients.find(x=>x.id===pid); if(!p) return;
-  p.owner = owner; selectedId=null; render();
+  if(p.owner===owner){ selectedId=null; render(); return; }
+  snap("move " + (p.bed || "patient"));
+  p.owner = owner; p.locked = owner!==POOL; selectedId=null; render();
 }
 // ---------- continuity: each patient goes back to whoever had them last time ----------
 // Saved only in this browser, and dropped after 48 h. A patient is stored as a salted
@@ -1521,6 +1653,10 @@ async function markReturning(list){
 
 function autoAssign(){
   if(!residents.length){ toast("Add at least one resident"); return; }
+  snap("Auto-split");
+  // everyone not locked goes back in the pool and is split again
+  const locked = patients.filter(p=>p.locked && p.owner!==POOL).length;
+  for(const p of patients) if(!p.locked) p.owner = POOL;
   // continuity first: patients go back to yesterday's resident if that resident is here today
   const resByName = new Map(residents.map(r=>[r.name.trim().toUpperCase(), r]));
   let back = 0;
@@ -1529,44 +1665,84 @@ function autoAssign(){
     if(r){ p.owner = r.id; back++; }
   }
   const pool = byOwner(POOL);
-  if(!pool.length){ render(); toast(back ? `${back} back with the same resident` : "No unassigned patients"); return; }
-  const total = patients.length;
-  const target = Math.ceil(total / residents.length);
-  // keep contiguous beds (same floor) together: fill each resident up to target in bed order,
-  // starting with whoever has the fewest.
-  const order = [...residents].sort((a,b)=>byOwner(a.id).length-byOwner(b.id).length);
-  let i=0;
+  if(!pool.length){ render(); toast(back ? `${back} back with the same resident` : locked ? "Everyone is locked" : "No unassigned patients"); return; }
+  // Balance three things at once, in bed order:
+  //  1. total count: nobody goes past ceil(total / residents)
+  //  2. New (N) and Complex (C): each resident gets about the same number
+  //  3. same floor/unit together when it doesn't cost 1 or 2
+  // Continuity (above) already sent returning patients back to yesterday's resident.
+  const R = residents.length, total = patients.length;
+  // Each resident's share: equal, except a resident with their own cap gets no more than it.
+  // (The Cap for everyone only colors the counters, as before.) If the own caps leave too
+  // many patients, the extra is shared out evenly.
+  const lim = r => r.cap || Infinity;
+  let L = 0;
+  while(L <= total && residents.reduce((a,r)=>a+Math.min(lim(r),L),0) < total) L++;
+  const over = L > total ? Math.ceil((total - residents.reduce((a,r)=>a+lim(r),0)) / R) : 0;
+  const target = new Map(residents.map(r=>[r.id, over ? lim(r)+over : Math.min(lim(r), L)]));
+  const all = p => patients.filter(x=>x.tags[p]).length;
+  const st = new Map(residents.map(r=>{
+    const l = byOwner(r.id);
+    return [r.id, {n:l.length, nn:l.filter(p=>p.tags.n).length, cc:l.filter(p=>p.tags.c).length, fl:new Set(l.map(p=>p.unit||floorOf(p.bed)))}];
+  }));
   for(const p of pool){
-    while(i<order.length-1 && byOwner(order[i].id).length>=target) i++;
-    p.owner = order[i].id;
+    const fl = p.unit || floorOf(p.bed);
+    let best = null, bestPen = Infinity;
+    for(const r of residents){
+      const x = st.get(r.id);
+      if(x.n >= target.get(r.id)) continue;
+      let pen = x.n * 0.1;                                   // lighter resident first
+      if(p.tags.n) pen += 3 * x.nn;                          // a New goes to whoever has fewest New
+      if(p.tags.c) pen += 3 * x.cc;                          // a Complex to whoever has fewest Complex
+      if(!x.fl.has(fl)) pen += x.n ? 1.5 : 0.5;              // a new floor for this resident
+      if(pen < bestPen){ bestPen = pen; best = r; }
+    }
+    if(!best) best = residents.reduce((a,b)=>st.get(a.id).n<=st.get(b.id).n?a:b);
+    const x = st.get(best.id);
+    p.owner = best.id; x.n++; if(p.tags.n) x.nn++; if(p.tags.c) x.cc++; x.fl.add(fl);
   }
-  render(); toast((back ? `${back} back with the same resident · ` : "") + "Split done — drag to adjust");
+  render();
+  const sum = k => residents.map(r=>byOwner(r.id).filter(p=>p.tags[k]).length).join("/");
+  const bal = (all("n") ? ` · New ${sum("n")}` : "") + (all("c") ? ` · Complex ${sum("c")}` : "");
+  toast((back ? `${back} back with the same resident · ` : "") + (locked ? `${locked} locked kept · ` : "") + "Split done" + bal + " — drag to adjust");
+}
+function textDate(){ return new Date().toLocaleDateString("en-US",{weekday:"long",day:"numeric",month:"numeric",year:"numeric"}); }
+// One resident's block, the same lines Copy list uses.
+function residentText(r){
+  const list = byOwner(r.id);
+  let out = `${r.name} (${list.length})\n`;
+  for(const p of list){
+    const t = [p.tags.n?"new":"",p.tags.d?"possible D/C":"",p.tags.c?"complex":""].filter(Boolean).join(", ");
+    out += `• ${p.bed||"?"} — ${displayName(p.name)}${p.age!=null?", "+p.age+(p.sex||""):""}${t?" ["+t+"]":""}\n`;
+  }
+  return out;
 }
 function buildText(){
-  const d = new Date().toLocaleDateString("en-US",{weekday:"long",day:"numeric",month:"numeric",year:"numeric"});
-  let out = `Patients — ${d}\n`;
-  for(const r of residents){
-    const list = byOwner(r.id);
-    out += `\n${r.name} (${list.length})\n`;
-    for(const p of list){
-      const t = [p.tags.n?"new":"",p.tags.d?"possible D/C":"",p.tags.c?"complex":""].filter(Boolean).join(", ");
-      out += `• ${p.bed||"?"} — ${displayName(p.name)}${p.age!=null?", "+p.age+(p.sex||""):""}${t?" ["+t+"]":""}\n`;
-    }
-  }
+  let out = `Patients — ${textDate()}\n`;
+  for(const r of residents) out += `\n` + residentText(r);
   const un = byOwner(POOL);
   if(un.length) out += `\nUnassigned (${un.length})\n` + un.map(p=>`• ${p.bed||"?"} — ${displayName(p.name)}${p.age!=null?", "+p.age:""}`).join("\n") + "\n";
   return out;
 }
+async function toClipboard(txt, done){
+  try{ await navigator.clipboard.writeText(txt); toast(done); }
+  catch(e){
+    const ta=document.createElement("textarea"); ta.value=txt; document.body.appendChild(ta); ta.select();
+    try{ document.execCommand("copy"); toast(done); }catch(_){ toast("Could not copy"); }
+    ta.remove();
+  }
+}
 async function copyText(){
   if(!patients.length){ toast("No patients yet"); return; }
   saveSplit();
-  const txt = buildText();
-  try{ await navigator.clipboard.writeText(txt); toast("List copied ✓"); }
-  catch(e){
-    const ta=document.createElement("textarea"); ta.value=txt; document.body.appendChild(ta); ta.select();
-    try{ document.execCommand("copy"); toast("List copied ✓"); }catch(_){ toast("Could not copy"); }
-    ta.remove();
-  }
+  toClipboard(buildText(), "List copied ✓");
+}
+// Copy only one resident's patients (same format as Copy list, with the date on top).
+function copyResident(id){
+  const r = residents.find(x=>x.id===id);
+  if(!r || !byOwner(id).length){ toast("No patients in this column"); return; }
+  saveSplit();
+  toClipboard(`Patients — ${textDate()}\n\n` + residentText(r), `${r.name}'s list copied ✓`);
 }
 function printLists(){
   const d = new Date().toLocaleDateString("en-US");
@@ -1591,7 +1767,7 @@ function printRounds(){
   const groups = on.map(r=>({title:r.name, rows:byOwner(r.id).map(row)}));
   const pool = byOwner(POOL);
   if(pool.length) groups.push({title:"Unassigned", rows:pool.map(row)});
-  if(!groups.length){ toast("Every resident with patients has 🖨 turned off"); return; }
+  if(!groups.length){ toast("Every resident with patients has rounds sheets turned off"); return; }
   toast(`Rounds sheets for ${on.map(r=>r.name).join(", ")||"nobody"}`+(off.length?` (${off.map(r=>r.name).join(", ")} off)`:"")+(pool.length?` + ${pool.length} unassigned`:""));
   saveSplit();
   Rounds.print(groups, {blank:true, layout:$("#layout").value});
@@ -1615,6 +1791,7 @@ $("#editForm").addEventListener("keydown", e=>{
 });
 $("#editDlg").addEventListener("close",()=>{
   const v=$("#editDlg").returnValue, f=$("#editForm");
+  if(v==="ok" || (v==="delete" && editingId)) snap(v==="delete" ? "delete patient" : editingId ? "edit patient" : "add patient");
   if(v==="ok"){
     const data={bed:clean(f.bed.value).toUpperCase(),name:titleName(f.name.value),age:f.age.value.trim()===""?null:+f.age.value};
     let p;
@@ -1641,7 +1818,7 @@ function runRecs(recs, text){
   const review = mine.filter(p=>!p.bed||!p.name||p.age==null).length;
   const info = $("#parseInfo");
   info.innerHTML = added
-    ? esc(`${added} patient${added>1?"s":""} added` + (lastExpected!=null?(added===lastExpected?` (report says ${lastExpected} ✓).`:` — check: the report says ${lastExpected}.`):".") + (review?` ${review} in orange: fix with ✎ (missing room, name or age).`:""))
+    ? esc(`${added} patient${added>1?"s":""} added` + (lastExpected!=null?(added===lastExpected?` (report says ${lastExpected} ✓).`:` — check: the report says ${lastExpected}.`):".") + (review?` ${review} in orange: fix with the pencil (missing room, name or age).`:""))
     : "No patients found in that text. Try copying again or add them by hand.";
   // automatic detection missed beds → let the user point at the bed column
   const sample = text.split(/\r?\n/).map(l=>l.split(/\t|\s{2,}/).map(clean).filter(Boolean)).find(c=>c.length>1 && c.some(x=>NAME_RE.test(x)));
@@ -1738,12 +1915,12 @@ async function loadPrechart(files){
   hits.forEach(([i,pc])=>{ patients[i].pc = pc; });
   render();
   const missing = patients.filter(p=>!p.pc).length;
-  let msg = `🧪 Labs/vitals loaded for ${hits.length} patient${hits.length===1?"":"s"}.`;
+  let msg = `Labs/vitals loaded for ${hits.length} patient${hits.length===1?"":"s"}.`;
   if(missing) msg += ` ${missing} without a PDF (their cards print blank).`;
   if(unmatched.length) msg += ` <b style="color:var(--warn)">No patient on this list for: ${unmatched.map(pc=>esc(pc.room||pc.file)).join(", ")}.</b>`;
   if(other.length) msg += ` <b style="color:var(--warn)">Not a Meditech "24 Hour" PDF: ${other.map(esc).join(", ")}.</b>`;
   info.innerHTML = msg;
-  toast(`🧪 ${hits.length} matched`);
+  toast(`Labs/vitals: ${hits.length} matched`);
 }
 $("#pcBtn").onclick = () => $("#pcFile").click();
 // ---------- AI summaries (Copilot/Claude answers pasted back; memory only, as p.ai) ----------
@@ -1752,7 +1929,7 @@ $("#aiBtn").onclick = () => {
   Rounds.summaryDialog({
     list: () => patients.map(p=>({acct:p.info?.acct||"", room:p.bed, name:p.name, ai:p.ai})),
     apply: (i, ai) => { patients[i].ai = ai; },
-    done: n => { render(); if(n) toast(`🤖 ${n} filled`); }
+    done: n => { render(); if(n) toast(`AI summary: ${n} filled`); }
   });
 };
 $("#pcFile").onchange = e => { loadPrechart(e.target.files); e.target.value=""; };
@@ -1807,20 +1984,36 @@ $("#forget").onclick = () => {
 };
 $("#clear").onclick = () => {
   if(!patients.length) return;
-  const saved = {patients, colors:{...floorColorMap}};
+  const n = patients.length;
+  snap("clear");
   patients=[]; selectedId=null; for(const k in floorColorMap) delete floorColorMap[k];
   render();
-  toast(`Cleared ${saved.patients.length} patients`, {label:"Undo", run:()=>{
-    if(patients.length){ toast("New patients were added — not undone"); return; }
-    patients = saved.patients; Object.assign(floorColorMap, saved.colors); render(); toast("Restored");
+  toast(`Cleared ${n} patients`, {label:"Undo", run:()=>{
+    if(patients.length){ toast("New patients were added — use Undo at the top"); return; }
+    undo();
   }});
 };
-$("#addRes").onclick = () => { residents.push({id:"r"+(uid++),name:"Resident "+(residents.length+1)}); savePrefs(); render(); };
+$("#undo").onclick = undo;
+// Ctrl/⌘+Z undoes here, except while typing in a box (the box keeps its own undo).
+document.addEventListener("keydown", e=>{
+  if((e.ctrlKey||e.metaKey) && !e.shiftKey && !e.altKey && e.key.toLowerCase()==="z"){
+    if(e.target.closest && e.target.closest("input,textarea,select,[contenteditable]")) return;
+    if($("#editDlg").open) return;
+    e.preventDefault(); undo();
+  }
+});
+$("#addRes").onclick = () => { snap("add resident"); residents.push({id:"r"+(uid++),name:"Resident "+(residents.length+1)}); savePrefs(); render(); };
 $("#cap").onchange = () => { savePrefs(); render(); };
 $("#layout").onchange = savePrefs;
 $("#initials").onchange = render;
 $("#compact").onchange = () => { setCompact($("#compact").checked); savePrefs(); };
 
+$("#board").addEventListener("change", e=>{
+  const id = e.target.dataset.rcap; if(!id) return;
+  const r = residents.find(x=>x.id===id), v = Math.round(+e.target.value);
+  r.cap = v>=1 && v<=30 ? v : 0; savePrefs(); render();
+});
+$("#board").addEventListener("keydown", e=>{ if(e.target.dataset.rcap && e.key==="Enter") e.target.blur(); });
 $("#board").addEventListener("input", e=>{
   const id = e.target.dataset.rename; if(!id) return;
   residents.find(r=>r.id===id).name = e.target.value; savePrefs(); refreshAssign();
@@ -1834,18 +2027,21 @@ $("#board").addEventListener("click", e=>{
     return;
   }
   if(t.hasAttribute("data-addmb")){ addToMyBeds(t); return; }
+  if(t.dataset.copyres){ copyResident(t.dataset.copyres); return; }
   if(t.dataset.rtoggle){
     const r=residents.find(x=>x.id===t.dataset.rtoggle); r.noRounds=!r.noRounds; savePrefs(); render();
     toast(r.noRounds?`${r.name}: no rounds sheets`:`${r.name}: rounds sheets on`); return;
   }
   if(t.dataset.remove){
-    const id=t.dataset.remove; patients.forEach(p=>{ if(p.owner===id) p.owner=POOL; });
+    snap("remove resident");
+    const id=t.dataset.remove; patients.forEach(p=>{ if(p.owner===id){ p.owner=POOL; p.locked=false; } });
     residents = residents.filter(r=>r.id!==id); savePrefs(); render(); return;
   }
   const card = t.closest(".card");
   if(t.dataset.assign && card){ move(card.dataset.id, t.dataset.assign); return; }
-  if(t.dataset.tag && card){ const p=patients.find(x=>x.id===card.dataset.id); p.tags[t.dataset.tag]=!p.tags[t.dataset.tag]; render(); return; }
+  if(t.dataset.tag && card){ snap("flag"); const p=patients.find(x=>x.id===card.dataset.id); p.tags[t.dataset.tag]=!p.tags[t.dataset.tag]; render(); return; }
   if(t.hasAttribute("data-edit") && card){ openEdit(card.dataset.id); return; }
+  if(t.hasAttribute("data-lock") && card){ snap("lock"); const p=patients.find(x=>x.id===card.dataset.id); p.locked=!p.locked; render(); toast(p.locked?"Locked: Auto-split keeps it here":"Unlocked"); return; }
   if(t.tagName==="INPUT") return;
   // tap-to-select, then tap a column to move it there
   if(card){ selectedId = selectedId===card.dataset.id ? null : card.dataset.id; render(); if(selectedId) toast("Now tap the destination column"); return; }
