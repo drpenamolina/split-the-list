@@ -54,6 +54,11 @@ button.ghost:hover{color:var(--ink)}
 .toggle{display:flex;align-items:center;gap:6px;color:var(--muted);font-size:13px;user-select:none}
 main{padding:16px;max-width:1400px;margin:0 auto}
 .input-panel{background:var(--panel);border:1px solid var(--line);border-radius:12px;padding:14px;margin-bottom:16px;box-shadow:var(--shadow)}
+.input-panel .drop{border:2px dashed var(--line);border-radius:10px;padding:16px;text-align:center;color:var(--muted);cursor:pointer;background:var(--bg)}
+.input-panel .drop:hover,.input-panel .drop.over{border-color:var(--accent);color:var(--accent)}
+.input-panel .paste{margin-top:10px}
+a.link{color:var(--accent);cursor:pointer;font-size:13px;text-decoration:none}
+a.link:hover{text-decoration:underline}
 .input-panel textarea{width:100%;min-height:150px;resize:vertical;border:1px solid var(--line);border-radius:8px;padding:10px;font:13px/1.45 ui-monospace,Menlo,monospace;background:var(--bg);color:var(--ink)}
 .row{display:flex;gap:8px;flex-wrap:wrap;align-items:center;margin-top:10px}
 .hint{color:var(--muted);font-size:12.5px}
@@ -1002,7 +1007,6 @@ return {compareLists:compareLists,changesLine:changesLine,pdfLines:pdfLines,pars
       <div class="sb">
         <button id="pdfBtn" title="Read the census PDF directly (more reliable than copy-paste)">📄 Upload PDF</button>
         <input type="file" id="pdfFile" accept="application/pdf,.pdf" hidden>
-        <span class="or">or paste it below</span>
       </div>
     </div>
     <div class="step" id="step2">
@@ -1036,11 +1040,20 @@ return {compareLists:compareLists,changesLine:changesLine,pdfLines:pdfLines,pars
 
 <main>
   <section class="input-panel" id="inputPanel">
-    <textarea id="raw" placeholder="Paste the team census from Epic here (Ctrl+A, Ctrl+C on the report, then Ctrl+V) — or drop the census PDF here / use 📄 Upload PDF."></textarea>
+    <div id="loadArea">
+      <div class="drop" id="drop">📄 Drop the census PDF here or <b>tap to choose</b></div>
+      <div class="paste" id="pasteBox" hidden>
+        <textarea id="raw" placeholder="Paste the team census text from Epic (Ctrl+A, Ctrl+C on the report, then Ctrl+V)."></textarea>
+        <div class="row"><button class="primary" id="parse">Make cards</button></div>
+      </div>
+      <div class="row">
+        <button id="addOne">+ Add patient</button>
+        <button id="demo" class="ghost">Load fake example</button>
+        <a class="link" id="pasteTog">Paste text instead</a>
+      </div>
+    </div>
     <div class="row">
-      <button class="primary" id="parse">Make cards</button>
-      <button id="addOne">+ Add patient</button>
-      <button id="demo" class="ghost">Load fake example</button>
+      <a class="link" id="again" hidden>📄 Load another list</a>
       <span class="hint" id="parseInfo">Everything stays in this browser and the list is gone when you close the tab. The only thing ever sent to the sheet is room numbers, when you press “Add to My Beds”.</span>
     </div>
     <div class="row">
@@ -1076,6 +1089,7 @@ const POOL = "pool";
 let patients = [];      // {id,bed,name,age,owner,tags:{n,d,c}}
 let residents = [];     // {id,name}
 let selectedId = null;
+let loadOpen = false;   // "Load another list" reopened the load box
 let uid = 1;
 const $ = s => document.querySelector(s);
 
@@ -1364,10 +1378,13 @@ function render(){
         ${c.pool?"":`<div class="stats"><span class="sn">New <b>${nn}</b></span><span class="sd">D/C <b>${dd}</b></span><span class="sc">Complex <b>${cc}</b></span></div>`}
       </div>
       ${GAS && c.isMe && n ? myBedsHtml(list) : ""}
-      <div class="cards">${list.map(cardHtml).join("") || `<div class="empty">${c.pool?(patients.length?"All assigned ✓":"Paste the list above"):"Drag patients here"}</div>`}</div>
+      <div class="cards">${list.map(cardHtml).join("") || `<div class="empty">${c.pool?(patients.length?"All assigned ✓":"Upload the PDF above"):"Drag patients here"}</div>`}</div>
     </div>`;
   }).join("");
   nextStep();
+  // Once patients are in, the load box folds to the result line (+ "Load another list").
+  $("#loadArea").hidden = !!patients.length && !loadOpen;
+  $("#again").hidden = !$("#loadArea").hidden;
 }
 // The blue button is the next thing to do: no list → Upload PDF; patients left in Unassigned →
 // Auto-split (+ Resident if there is nobody to split to); everyone assigned → Copy list.
@@ -1641,6 +1658,7 @@ function runRecs(recs, text){
   });
 }
 $("#parse").onclick = () => {
+  loadOpen = false;
   const before = new Set(patients.map(p=>p.id));
   runParse($("#raw").value);
   if(!demoLoading) markChanges("census", patients.filter(p=>!before.has(p.id)).map(p=>p.id));
@@ -1741,12 +1759,26 @@ $("#pcFile").onchange = e => { loadPrechart(e.target.files); e.target.value=""; 
 // Dropping PDFs anywhere except the census box loads them as Meditech PDFs.
 document.addEventListener("dragover", e=>{ if([...e.dataTransfer.types].includes("Files")) e.preventDefault(); });
 document.addEventListener("drop", e=>{
-  if(e.target.closest && e.target.closest("#raw")) return;
+  if(e.target.closest && e.target.closest("#raw, #drop")) return;
   const fs=[...(e.dataTransfer.files||[])].filter(Rounds.isPdf);
   if(fs.length){ e.preventDefault(); loadPrechart(fs); }
 });
 $("#pdfBtn").onclick = () => $("#pdfFile").click();
-$("#pdfFile").onchange = e => { readPdf(e.target.files[0]); e.target.value=""; };
+$("#drop").onclick = () => $("#pdfFile").click();
+$("#pdfFile").onchange = e => { loadOpen=false; readPdf(e.target.files[0]); e.target.value=""; };
+$("#drop").addEventListener("dragover", e=>{ if([...e.dataTransfer.types].includes("Files")){ e.preventDefault(); $("#drop").classList.add("over"); } });
+$("#drop").addEventListener("dragleave", ()=>$("#drop").classList.remove("over"));
+$("#drop").addEventListener("drop", e=>{
+  $("#drop").classList.remove("over");
+  const f=[...(e.dataTransfer.files||[])].find(Rounds.isPdf);
+  if(f){ e.preventDefault(); loadOpen=false; readPdf(f); }
+});
+$("#pasteTog").onclick = () => {
+  const b=$("#pasteBox"); b.hidden=!b.hidden;
+  $("#pasteTog").textContent = b.hidden ? "Paste text instead" : "Hide paste box";
+  if(!b.hidden) $("#raw").focus();
+};
+$("#again").onclick = () => { loadOpen = true; render(); };
 $("#raw").addEventListener("dragover", e=>{ if([...e.dataTransfer.types].includes("Files")) e.preventDefault(); });
 $("#raw").addEventListener("drop", e=>{
   const f=[...(e.dataTransfer.files||[])].find(f=>/\.pdf$/i.test(f.name)||f.type==="application/pdf");
