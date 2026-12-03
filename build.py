@@ -25,7 +25,7 @@ def build(name, out_name, fix):
 def split_fix(out):
     out, n = re.subn(r"\s*" + MYBEDS, "", out)
     assert n == 1, "My Beds link not found in Split"
-    out, n = re.subn(r'href="<\?= url \?>\?page=clean" target="_top"', 'href="clean.html"', out)
+    out, n = re.subn(r'href="<\?= url \?>\?page=clean" target="_blank" rel="noopener"', 'href="clean.html" target="_blank" rel="noopener"', out)
     assert n == 1, "Clean list link not found in Split"
     return out
 
