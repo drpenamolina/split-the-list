@@ -327,7 +327,7 @@ body.compact .card .name{white-space:normal;overflow-wrap:anywhere;line-height:1
 .rp-wlab .rp-vs{font-size:7.5pt;line-height:1.25}
 .rp-wlab .rp-fb{height:44px}
 .rp-wlab .rp-fbs{gap:6px;margin:1px 0}
-.rp-wlab .rp-ol{font-size:7pt}
+.rp-wlab .rp-ol{font-size:7pt;max-height:6.3em}
 /* AI summary text (Dx / PMH / Meds / Imaging) printed into the blank lines */
 .rp-pl.rp-fl,.rp-ln.rp-fl{color:#111;font-size:7.5pt;padding-top:2px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .rp-ai{font-size:7.5pt;line-height:1.25;color:#111;overflow:hidden}
@@ -338,6 +338,7 @@ body.compact .card .name{white-space:normal;overflow-wrap:anywhere;line-height:1
 .rp-wdxl div{margin-bottom:2px}
 .rp-c2{display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:2;overflow:hidden}
 .rp-c4{display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:4;overflow:hidden}
+.rp-c3{display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:3;overflow:hidden}
 .rp-c1{white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 /* AI data loaded from a saved .txt and not refreshed today */
 .rp-old{font-size:6.5pt;font-weight:normal;letter-spacing:0;border:1px solid #777;border-radius:2px;padding:0 2px;margin-left:3px;color:#333}
@@ -567,6 +568,7 @@ function parseDaily(rows){
       if(!name||!res) return;
       var when=new Date(2000+ +tm[3],MON[tm[1]]||0,+tm[2],+tm[4],+tm[5]).getTime();
       var fm=/^(.*?)\s*\b(HH|LL|H|L|A|C)\*?$/.exec(res),val=fm?fm[1]:res,flag=fm?fm[2]:"";
+      val=val.replace(/(?:\s*(?:[#*]+|\bD\b))+$/,"").trim()||val;   // Meditech marks after the value: "4.77 #", "7.18 D", "16 *"
       if(/POC Glu|Glucose POC|Bedside Glu|Accu/i.test(name)){pc.poc.push({v:num(val),t:when,flag:flag});return;}
       var old=pc.labs[name];
       if(!old||old.t<when) pc.labs[name]={v:val,flag:flag,t:when};
@@ -599,7 +601,15 @@ var FB={na:/^(Sodium|Na)$/i,k:/^(Potassium|K)$/i,cl:/^(Chloride|Cl)$/i,co2:/^(Ca
   bun:/^(BUN|Urea Nitrogen|Blood Urea Nitrogen)$/i,cr:/^(Creatinine|Creat)$/i,glu:/^Glucose$/i,
   wbc:/^(WBC|White Blood Cell.*)$/i,hgb:/^(Hgb|Hemoglobin)$/i,hct:/^(Hct|Hematocrit)$/i,plt:/^(Plt Count|Platelets?|Platelet Count|PLT)$/i};
 var ALWAYS=/^(Magnesium|Phosphorus|Phosphate|Lactic Acid|Lactate|Troponin.*|BNP|NT-?proBNP|INR|Procalcitonin)$/i;
-var NOISE=/^(RBC|MCV|MCH|MCHC|RDW.*|MPV|Nucleated.*|.*%.*|.*#.*|Globulin|Albumin\/Globulin.*|A\/G Ratio|Glomerular.*|eGFR.*|Anion Gap)$/i;
+// Not printed even when flagged: RBC indices, the whole differential (it fills the box and
+// repeats: "Absolute Neuts (auto)" and "Absolute Neutrophils"), eGFR. A low ANC still prints.
+var NOISE=/^(RBC|MCV|MCH|MCHC|RDW.*|MPV|Nucleated.*|NRBC.*|.*%.*|.*#.*|Globulin|Albumin\/Globulin.*|A\/G Ratio|.*GFR.*|Anion Gap|Absolute .*|.*\(auto\)|Neutrophils?|Segs?|Segmented.*|Bands?|Band .*|Lymph.*|Mono.*|Eos.*|Baso.*|Myelocytes?|Metamyelocytes?|Promyelocytes?|Blasts?|Immature.*|IG|Atypical.*|Reactive.*|Variant.*|.*cytosis)$/i;
+var ANC=/^(Absolute Neut.*|ANC)$/i;
+// Printed in this order; other flagged labs follow in the PDF's order.
+var PRIO=[/^(Lactic Acid|Lactate)\b/i,/^Troponin/i,/BNP/i,/ANC/,/^(INR|PT|Prothrombin.*|PTT|aPTT)$/i,/^Procalcitonin/i,/^POC glu/,
+  /^(Magnesium|Mg)$/i,/^(Phosphorus|Phosphate|Phos)$/i,/Calcium/i,/Bilirubin/i,/^(AST|ALT|SGOT|SGPT)\b/i,/Alk.*Phos|^ALP$/i,
+  /^Albumin$/i,/Lipase/i,/Ammonia/i,/^(CK|CPK)\b/i,/^(pH|pCO2|pO2)\b/i,/A1c/i,/^TSH/i];
+function prio(n){for(var i=0;i<PRIO.length;i++) if(PRIO[i].test(n)) return i;return PRIO.length;}
 var SHORT={"Total Bilirubin":"Tbili","Total Alk Phosphatase":"ALP","Alkaline Phosphatase":"ALP","Magnesium":"Mg","Phosphorus":"Phos","Phosphate":"Phos",
   "Albumin":"Alb","Total Protein":"Prot","Calcium":"Ca","Lactic Acid":"Lactate","Procalcitonin":"PCT"};
 function lab(pc,re){
@@ -640,23 +650,35 @@ function bmpSvg(pc){
   var t=pc?fv(22,19,lab(pc,FB.na))+fv(65,19,lab(pc,FB.cl))+fv(107,19,lab(pc,FB.bun))+fv(22,40,lab(pc,FB.k))+fv(65,40,lab(pc,FB.co2))+fv(107,40,lab(pc,FB.cr))+fv(160,29,lab(pc,FB.glu)):"";
   return '<svg viewBox="0 0 170 50" class="rp-fb"><line x1="0" y1="25" x2="128" y2="25"/><line x1="44" y1="6" x2="44" y2="44"/><line x1="86" y1="6" x2="86" y2="44"/><line x1="128" y1="25" x2="150" y2="6"/><line x1="128" y1="25" x2="150" y2="44"/>'+t+'</svg>';
 }
-function otherLabs(pc){
+// max: about how many characters fit the box; what does not fit becomes "+N more", never cut text.
+function otherLabs(pc,max){
+  max=max||215;
   var fb=[];for(var k in FB) fb.push(FB[k]);
-  var out=[];
-  Object.keys(pc.labs).forEach(function(n){
+  var items=[],anc=false;
+  Object.keys(pc.labs).forEach(function(n,i){
     var l=pc.labs[n];
     if(fb.some(function(re){return re.test(n);})) return;
+    if(ANC.test(n)){
+      if(anc||!/L/.test(l.flag)) return;
+      anc=true;items.push({n:"ANC",s:"ANC "+l.v+arrow(l.flag),b:true,i:i});return;
+    }
     if(!(ALWAYS.test(n)||(l.flag&&!NOISE.test(n)))) return;
-    var s=esc((SHORT[n]||n)+" "+l.v+arrow(l.flag));
-    out.push(l.flag?"<b>"+s+"</b>":s);
+    items.push({n:n,s:(SHORT[n]||n)+" "+l.v+arrow(l.flag),b:!!l.flag,i:i});
   });
   if(pc.poc.length){
     var v=pc.poc.map(function(p){return p.v;}).filter(function(x){return x!=null;});
     if(v.length){
-      var mn=Math.min.apply(null,v),mx=Math.max.apply(null,v),s="POC glu "+(mn===mx?mn:mn+"–"+mx)+" ("+v.length+")";
-      out.push(mn<70||mx>180?"<b>"+s+"</b>":s);
+      var mn=Math.min.apply(null,v),mx=Math.max.apply(null,v);
+      items.push({n:"POC glu",s:"POC glu "+(mn===mx?mn:mn+"–"+mx)+" ("+v.length+")",b:mn<70||mx>180,i:1e6});
     }
   }
+  items.sort(function(a,b){return (prio(a.n)-prio(b.n))||(a.i-b.i);});
+  var out=[],used=0,more=0;
+  items.forEach(function(it){
+    if(more||used+it.s.length+3>max-9){more++;return;}
+    used+=it.s.length+3;out.push(it.b?"<b>"+esc(it.s)+"</b>":esc(it.s));
+  });
+  if(more) out.push('<span class="rp-vt">+'+more+' more</span>');
   return out.join(" · ");
 }
 function labTime(pc){
@@ -669,7 +691,7 @@ function labTime(pc){
    answers back here. One "### PT" block per patient; parsed in the browser and kept in
    memory only (p.ai), like the Meditech PDFs. */
 var AI_PROMPT=[
-"You are helping an internal medicine resident pre-chart. From the chart text I paste, write ONE block per patient in exactly this format. Output only the blocks: no introduction, no bold, no tables.",
+"You are helping an internal medicine resident pre-chart. From the chart text I paste, write ONE block per patient in exactly this format. Put ALL the blocks inside ONE plain-text code block (start with ```text and end with ```) so the line breaks are kept when copied. Nothing outside the code block: no introduction, no bold, no tables, no math or LaTeX.",
 "",
 "### PT",
 "Name: LAST, FIRST",
@@ -682,17 +704,17 @@ var AI_PROMPT=[
 "4. ",
 "PMH: ",
 "Meds:",
-"- ",
+"(1) ",
 "Imaging:",
 "- ",
 "",
 "Rules:",
 "- Use only what is in the chart text. Never guess. If something is not there, write —",
 "- KEEP EVERYTHING SHORT: it is printed in small fixed boxes. Use standard medical abbreviations, no full sentences, no articles.",
-"- Dx: the 4 most important problems that are STILL ACTIVE today (nothing resolved), most important first. MAX 6 WORDS (about 40 characters) each: the problem plus at most one key detail. Examples: Sepsis 2/2 E. coli UTI, abx D3 | AKI on CKD3b, Cr 1.6 | ADHF, net -1.8L | Hypokalemia, repleting",
+"- Dx: the 4 most important problems that are STILL ACTIVE today (nothing resolved), most important first, ONE per line, numbered 1. to 4. MAX 6 WORDS (about 40 characters) each: the problem plus at most one key detail. Examples: Sepsis 2/2 E. coli UTI, abx D3 | AKI on CKD3b, Cr 1.6 | ADHF, net -1.8L | Hypokalemia, repleting",
 "- PMH: one line, comma-separated, most relevant first, MAX 6 items, 1-3 words each. Example: HFrEF 25%, CKD3b, T2DM (insulin), AFib (apixaban), HTN",
-"- Meds: ONLY ACTIVE inpatient medications as of the most recent date in the text. NOT active = discontinued, D/C, stopped, completed, expired, on hold, or only in an older note or the home med list. If notes disagree, trust the most recent active orders/MAR. If you cannot confirm a med is active, leave it out. Include only meds that treat Dx 1-4, plus anticoagulation and high-risk meds (drips, pressors, steroids, insulin, opioids). Skip vitamins, bowel regimen and unused PRNs. Max 6. Start each with the number of the Dx it treats, or [-] if it treats none of them. Mark NEW, ↑ or ↓ if started or changed in the last 24h. Format: [Dx#] drug dose route freq, MAX 5 words after the number. Examples: [1] Furosemide 80 IV BID ↑ | [2] Ceftriaxone 1g IV q24 D3 | [-] Apixaban 5 PO BID",
-"- Imaging: max 3 most recent relevant studies, newest first. Format: MODALITY M/D: impression, MAX 8 words. Example: CXR 11/16: improving bilat effusions",
+"- Meds: ONLY ACTIVE inpatient medications as of the most recent date in the text. NOT active = discontinued, D/C, stopped, completed, expired, on hold, or only in an older note or the home med list. If notes disagree, trust the most recent active orders/MAR. If you cannot confirm a med is active, leave it out. Include only meds that treat Dx 1-4, plus anticoagulation and high-risk meds (drips, pressors, steroids, insulin, opioids). Skip vitamins, bowel regimen and unused PRNs. Max 6, ONE per line. Start each with the number of the Dx it treats in round brackets, or (-) if it treats none of them. Never use square brackets. Mark NEW, ↑ or ↓ if started or changed in the last 24h. Format: (Dx#) drug dose route freq, MAX 5 words after the number. Examples: (1) Furosemide 80 IV BID ↑ | (2) Ceftriaxone 1g IV q24 D3 | (-) Apixaban 5 PO BID",
+"- Imaging: max 3 most recent relevant studies, newest first, ONE per line. Format: MODALITY M/D: impression, MAX 8 words. Example: CXR 11/16: improving bilat effusions",
 "- Room and Acct exactly as written in the chart (Acct looks like VR0001234567).",
 "",
 "Chart text:",
@@ -701,10 +723,52 @@ var AI_LBL={name:/^(name|patient|pt)$/i,room:/^(room|bed|rm)$/i,acct:/^(acct|acc
   dx:/^(dx|diagnos[ie]s|main dx|top dx|problems?|active problems|assessment)$/i,pmh:/^(pmh|pmhx|past medical history|hx|history)$/i,
   meds:/^(meds|medications|important meds|key meds)$/i,img:/^(imaging|images|radiology)$/i};
 var AI_NONE=/^[—–\-\s]*$|^(none|n\/a|not (documented|available|in (the )?(chart|text))|no imaging)\.?$/i;
+// What a copy from Copilot's formatted answer can look like: "### PT" shows as a title and
+// comes back as "PT", "1." numbers vanish, "[4]" is read as math ("4]Midodrine10mg\[4]…" with
+// no spaces), CSS rules come along, and items of a list can arrive joined on one line.
+// tidyPaste undoes what it can, blocks() starts a new patient at "PT" or at a second Name:,
+// and the SPLIT_* patterns take apart items that came joined.
+function tidyPaste(text){
+  return String(text||"").replace(/\r/g,"")
+    .replace(/^[ \t]*```[^\n]*$/gm,"")                 // code fences
+    .replace(/^[^\n{}:]*\{[^{}]*\}/gm,"")               // CSS rules: "a { color: … }"
+    .replace(/\*\*|__|`/g,"")
+    .replace(/\\([\[\]()\-*_#.+!])/g,"$1")              // markdown escapes: \[ \-
+    .replace(/[−–]/g,"-");
+}
+// a word of 30+ letters with no spaces is a run glued by the math view: drop it, but keep a
+// "4]" at its very end, which is the start of the real item that follows
+function dropGlued(ln){
+  return ln.split(" ").map(function(w){
+    if(w.length<30) return w;
+    var m=/[\[(]?(?:\d{1,2}|-)[\])]$/.exec(w);return m?m[0]:"";
+  }).join(" ").trim();
+}
+var AI_HEAD=/^[ \t]*(?:#{1,4}[ \t]*(?:PT|PATIENT)\b.*|(?:PT|PATIENT)[ \t]*#?\d*[ \t]*:?[ \t]*)$/i;
+var AI_NAME=/^\s*(?:[-•*]\s*)?(?:name|patient|pt)\s*:/i;
+function blocks(text){
+  var out=[],cur=[],named=false;
+  text.split("\n").forEach(function(ln){
+    var head=AI_HEAD.test(ln),nm=AI_NAME.test(ln);
+    if(head||(nm&&named)){if(cur.length) out.push(cur.join("\n"));cur=[];named=false;if(head) return;}
+    if(nm) named=true;
+    cur.push(ln);
+  });
+  if(cur.length) out.push(cur.join("\n"));
+  return out;
+}
+var SPLIT_DX=/\s+(?=\d{1,2}[.)]\s)/;
+var SPLIT_MED=/\s+(?=[\[(](?:\d{1,2}|-)[\])]\s)/;
+var SPLIT_IMG=/\s+(?=(?:CXR|XR|CT|CTA|MRI|MRA|MRCP|US|Echo|TTE|TEE|KUB|HIDA|EEG|EKG|ECG|Duplex|Doppler|PET|VQ|V\/Q|Fluoro)\b[^:]{0,30}:\s)/;
+function splitItems(arr,re,lead){
+  var out=[];
+  arr.forEach(function(x){x.split(re).forEach(function(y){y=clean(lead?y.replace(lead,""):y);if(y&&!AI_NONE.test(y)) out.push(y);});});
+  return out;
+}
 function aiBlock(t){
   var o={name:"",room:"",acct:"",dx:[],pmh:[],meds:[],img:[]},cur=null,since=/^\s*Since:\s*(\d{1,2}\/\d{1,2})\s*\(([a-z,]*)\)/im.exec(t);
   t.split("\n").forEach(function(raw){
-    var ln=raw.trim().replace(/^(?:[-•*·]|\d{1,2}[.)])\s*/,"").trim();
+    var ln=dropGlued(raw.trim()).replace(/^(?:[-•*·](?![\])])|\d{1,2}[.)](?=\s))\s*/,"").trim();
     if(!ln) return;
     var m=/^([A-Za-z][A-Za-z .\/]{0,28}?)\s*(?:\([^)]*\))?\s*:\s*(.*)$/.exec(ln),k=null;
     if(m) for(var key in AI_LBL) if(AI_LBL[key].test(m[1].trim())) k=key;
@@ -717,16 +781,17 @@ function aiBlock(t){
     if(cur&&!AI_NONE.test(ln)) o[cur].push(ln);
   });
   var a=/[A-Z]{1,4}\d{6,}/i.exec(o.acct);o.acct=a?a[0].toUpperCase():"";
+  o.dx=splitItems(o.dx,SPLIT_DX,/^\d{1,2}[.)]\s*/);
+  // meds print as "[4] drug": accept (4), [4], 4] and (-) / [-]
+  o.meds=splitItems(o.meds,SPLIT_MED).map(function(x){return x.replace(/^[\[(]?\s*(\d{1,2}|-)\s*[\])]\s*/,"[$1] ");});
+  o.img=splitItems(o.img,SPLIT_IMG);
   o.pmh=o.pmh.join(", ");o.dx=o.dx.slice(0,4);o.meds=o.meds.slice(0,8);o.img=o.img.slice(0,4);
   if(since){o._since=since[1];o._sinceKeys=since[2].split(",").filter(Boolean);}
   return o;
 }
 // -> [{name, room, acct, dx:[], pmh:"", meds:[], img:[]}]
 function parseSummary(text){
-  text=String(text||"").replace(/\r/g,"").replace(/\*\*|__|`/g,"");
-  var parts=text.split(/^[ \t]*#{1,4}[ \t]*(?:PT|PATIENT)\b[^\n]*$/gim);
-  if(parts.length>1&&!/:\s*\S/.test(parts[0])) parts.shift();
-  return parts.map(aiBlock).filter(function(b){return b.dx.length||b.pmh||b.meds.length||b.img.length;});
+  return blocks(tidyPaste(text)).map(aiBlock).filter(function(b){return b.dx.length||b.pmh||b.meds.length||b.img.length;});
 }
 function lastName(n){return clean(n).toUpperCase().split(",")[0].replace(/[^A-Z]/g,"");}
 // Account first, then room, then a last name that only one patient on the list has.
@@ -811,7 +876,7 @@ function summaryDialog(opts){
       '<li><b>Apply</b>. It fills the Dx, PMH, Meds and Imaging spaces on the rounds sheets. Kept only until you close this page.</li>'+
       '<li>To reuse them tomorrow: <b>💾 Save .txt</b> before closing. Tomorrow, <b>📂 Load saved</b> fills only what is still empty (marked ↺ on the sheets); a new paste always replaces it.</li></ol>'+
       '<div class="rp-arow"><button type="button" data-a="copy">📋 Copy prompt</button><span class="rp-acp" style="font-size:12px;color:#555"></span></div>'+
-      '<textarea placeholder="### PT&#10;Name: DOE, JOHN&#10;Room: 226-B&#10;Acct: VR0000000101&#10;Dx:&#10;1. ...&#10;PMH: ...&#10;Meds:&#10;- [1] ...&#10;Imaging:&#10;- ..."></textarea>'+
+      '<textarea placeholder="### PT&#10;Name: DOE, JOHN&#10;Room: 226-B&#10;Acct: VR0000000101&#10;Dx:&#10;1. ...&#10;PMH: ...&#10;Meds:&#10;(1) ...&#10;Imaging:&#10;- ..."></textarea>'+
       '<div class="rp-amsg"></div>'+
       '<div class="rp-arow"><button type="button" data-a="apply">Apply</button><button type="button" data-a="save">💾 Save .txt</button><button type="button" data-a="load">📂 Load saved</button><input type="file" accept=".txt,text/plain" hidden><button type="button" data-a="close">Close</button></div>';
     document.body.appendChild(d);
@@ -925,7 +990,7 @@ function wideRow(p){
   if(pc){
     var lt=labTime(pc),today=new Date();today.setHours(0,0,0,0);
     var stale=pc.run&&pc.run.getTime()<today.getTime()?' <b>⚠ PDF from '+md(pc.run)+'</b>':'';
-    var ol=otherLabs(pc);
+    var ol=otherLabs(pc,260);
     lab='<div class="rp-vs"><b>VS</b> '+(vitalsHtml(pc)||'BP ____ HR ___ RR ___ SpO₂ ___ T ___')+'</div>'+
       '<div class="rp-fbs">'+cbcSvg(pc)+bmpSvg(pc)+'</div>'+(ol?'<div class="rp-ol">'+ol+'</div>':'')+
       '<div class="rp-src">Meditech'+(lt?' · labs '+md(lt)+' '+hm(lt):'')+stale+'</div>';
@@ -935,8 +1000,8 @@ function wideRow(p){
   var ai=p&&p.ai,pmhCol="",dxCol=p?'<div class="rp-wdxt">'+esc(p.dx)+'</div>':'',imgCol="";
   if(ai){
     if(ai.pmh) pmhCol+='<div class="rp-wtxt rp-c4">'+oldMark(ai,"pmh")+esc(ai.pmh)+'</div>';
-    if(ai.meds.length) pmhCol+='<div class="rp-lbl">MEDS'+oldMark(ai,"meds")+'</div><div class="rp-wtxt rp-grow">'+ai.meds.map(function(x){return '<div class="rp-c1">'+esc(x)+'</div>';}).join('')+'</div>';
-    if(ai.dx.length) dxCol='<div class="rp-wdxl">'+ai.dx.map(function(x,i){return '<div class="rp-c2">'+(i?'':oldMark(ai,"dx"))+'<b>'+(i+1)+'.</b> '+esc(x)+'</div>';}).join("")+'</div>';
+    if(ai.meds.length) pmhCol+='<div class="rp-lbl">MEDS'+oldMark(ai,"meds")+'</div><div class="rp-wtxt rp-grow">'+ai.meds.map(function(x){return '<div class="rp-c2">'+esc(x)+'</div>';}).join('')+'</div>';
+    if(ai.dx.length) dxCol='<div class="rp-wdxl">'+ai.dx.map(function(x,i){return '<div class="rp-c3">'+(i?'':oldMark(ai,"dx"))+'<b>'+(i+1)+'.</b> '+esc(x)+'</div>';}).join("")+'</div>';
     if(ai.img.length) imgCol='<div class="rp-wtxt rp-grow">'+ai.img.map(function(x,i){return '<div class="rp-c2" style="margin-bottom:2px">'+(i?'':oldMark(ai,"img"))+esc(x)+'</div>';}).join("")+'</div>';
   }
   return '<div class="rp-wrow"><div class="rp-wdem">'+dem+'</div><div>'+pmhCol+'</div><div class="rp-wdx">'+dxCol+WKV+'</div>'+
