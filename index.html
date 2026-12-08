@@ -1236,6 +1236,7 @@ return {compareLists:compareLists,changesLine:changesLine,pdfLines:pdfLines,pars
     </div>
     <div class="row">
       <a class="link" id="again" hidden><svg class="i" aria-hidden="true"><use href="#i-upload"/></svg> Load another list</a>
+      <button id="addMore" hidden><svg class="i" aria-hidden="true"><use href="#i-plus"/></svg> Add patient</button>
       <span class="hint" id="parseInfo">Everything stays in this browser and the list is gone when you close the tab. The only thing ever sent to the sheet is room numbers, when you press “Add to My Beds”.</span>
     </div>
     <div class="row">
@@ -1591,6 +1592,7 @@ function render(){
   // Once patients are in, the load box folds to the result line (+ "Load another list").
   $("#loadArea").hidden = !!patients.length && !loadOpen;
   $("#again").hidden = !$("#loadArea").hidden;
+  $("#addMore").hidden = $("#again").hidden;
 }
 // The blue button is the next thing to do: no list → Upload PDF; patients left in Unassigned →
 // Auto-split (+ Resident if there is nobody to split to); everyone assigned → Copy list.
@@ -2048,7 +2050,7 @@ $("#parseInfo").addEventListener("click", e=>{
   runParse(lastBatch.text);
   toast("Room column set");
 });
-$("#addOne").onclick = () => openEdit(null);
+$("#addOne").onclick = $("#addMore").onclick = () => openEdit(null);
 $("#demo").onclick = () => {
   // invented patients, same layout as the Epic team census
   $("#raw").value = "VR Team Z (6) General Hospital.2 West Surgical Unit(2) PRUEBA, ANA 68Y Female LOS:7.5H Doctor uno, Pedro H MD VR2025000001 VR00000001 MANAGED MEDICARE DEHYDRATION,UTI VR.213.A Inpatient EJEMPLO, ROSA M 56Y Female LOS:23.0H Doctor uno, Pedro H MD VR2025000002 VR00000002 SELF PAY COMPLICATED UTI, 4MM STONE VR.218.B Inpatient General Hospital.PROGRESSIVE CARE UNIT(1) FICTICIO GOMEZ, LUIS L 69Y Male LOS:6D Doctor dos, Ana M MD VR2025000003 VR00000003 WORKERS COMPENSATION PTX,RIB FX VR.226.B Inpatient General Hospital.2 EAST CARDIAC UNIT(2) DEMO, JOSE 77Y Male LOS:4D Doctor uno, Pedro H MD VR2025000004 HA00000004 FEDERAL PROGRAMS RECTAL BLEEDING VR.259.01 Inpatient CASO, MARIA E 76Y Female LOS:2D Doctor uno, Pedro H MD Report created on 11/04/2026 11:09 PM Page 1 of 3 VR2025000005 VR00000005 MANAGED MEDICARE PLEURAL EFFUSION VR.260.A Inpatient General Hospital.3 CENTRAL STROKE(1) MODELO, JUAN E 37Y Male LOS:21.1H Doctor uno, Pedro H MD VR2025000006 MEDICARE VR.353.01 VR00000006 PANCYTOPENIA Inpatient Report created on 11/04/2026 11:09 PM Page 3 of 3";
