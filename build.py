@@ -1,7 +1,8 @@
 #!/usr/bin/env python3
 """Builds the public, standalone pages from the Apps Script sources.
 
-index.html = Split, clean.html = Clean list. The Apps Script project stays the single source:
+index.html = Split, clean.html = Clean list, mybeds.html = My Beds saved in the browser only
+(local-store.js stands in for Code.gs). The Apps Script project stays the single source:
 this inlines Rounds.html where each page includes it, drops the "← My Beds" link, and points
 Split <-> Clean list at each other. Outside Apps Script, Split turns off the My Beds features
 on its own (GAS is false). Run: python3 build.py  (then commit and push).
@@ -36,3 +37,26 @@ def clean_fix(out):
 
 build("Split.html", "index.html", split_fix)
 build("Clean.html", "clean.html", clean_fix)
+
+def mybeds_fix(out):
+    links = {"split": "./", "clean": "clean.html"}
+    for page, href in links.items():
+        out, n = re.subn(r'href="<\?= url \?>\?page=%s"' % page, 'href="%s"' % href, out)
+        assert n == 1, "%s link not found in My Beds" % page
+    # The rounds-sheet printer is not published here.
+    out, n = re.subn(r'\s*<a class="btn" href="<\?= url \?>\?page=print"[^>]*>[^<]*</a>', "", out)
+    assert n == 1, "Rounds sheet link not found in My Beds"
+    shim = (here / "local-store.js").read_text()
+    i = out.index("<script>")
+    out = out[:i] + "<script>\n" + shim + "</script>\n" + out[i:]
+    out = out.replace("<head>", "<head>\n<title>My Beds</title>\n<meta name=\"viewport\" content=\"width=device-width, initial-scale=1, maximum-scale=1\">", 1)
+    return out
+
+def build_plain(name, out_name, fix):
+    out = fix((src / name).read_text())
+    left = re.findall(r"<\?.*?\?>", out)
+    if left: sys.exit("Unresolved Apps Script scriptlets in %s: %s" % (name, left))
+    (here / out_name).write_text(out)
+    print("%s written (%d KB)" % (out_name, len(out) // 1024))
+
+build_plain("Index.html", "mybeds.html", mybeds_fix)

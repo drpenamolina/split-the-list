@@ -1,0 +1,1176 @@
+<!DOCTYPE html>
+<html>
+<head>
+<title>My Beds</title>
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1">
+<base target="_top">
+<meta charset="utf-8">
+<style>
+  :root {
+    --bg: #f5f5f7; --card: #fff; --text: #1d1d1f; --muted: #6e6e73; --line: #e3e3e8;
+    --accent: #0a66d8; --on: #2e9d55; --on-bg: #e3f4e8;
+    --red: #d93025; --red-bg: #fde7e5; --med: #c98a00; --med-bg: #fff3d6; --ok: #2e9d55; --ok-bg: #e3f4e8;
+    --hl: #fff7b8; --hl-text: #5c4b00;
+  }
+  @media (prefers-color-scheme: dark) {
+    :root {
+      --bg: #111113; --card: #1c1c1f; --text: #f2f2f5; --muted: #9a9aa2; --line: #2e2e33;
+      --accent: #4c9bff; --on: #4cc27a; --on-bg: #17331f;
+      --red: #ff6b5e; --red-bg: #3a1714; --med: #f0b43c; --med-bg: #3a2c0c; --ok: #4cc27a; --ok-bg: #17331f;
+      --hl: #3d3610; --hl-text: #f5e27a;
+    }
+  }
+  * { box-sizing: border-box; }
+  [hidden] { display: none !important; }
+  body { margin: 0; background: var(--bg); color: var(--text);
+    font: 16px/1.4 -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif; }
+  button { font: inherit; color: inherit; cursor: pointer; border: 1px solid var(--line);
+    background: var(--card); border-radius: 10px; padding: 8px 12px; }
+  input { font: inherit; color: var(--text); background: var(--bg); border: 1px solid var(--line);
+    border-radius: 10px; padding: 10px 12px; width: 100%; }
+  a.btn { font: inherit; color: inherit; text-decoration: none; border: 1px solid var(--line);
+    background: var(--card); border-radius: 10px; padding: 8px 12px; }
+  .wrap { max-width: 1360px; margin: 0 auto; padding: 16px; }
+  /* Beds on the left, the "Today" panel (Next · Pace · To do) on the right; stacked on a phone, panel first. */
+  .layout { display: grid; gap: 12px; }
+  .layout > * { min-width: 0; }
+  @media (min-width: 1000px) {
+    .layout { grid-template-columns: minmax(0, 1fr) 330px; align-items: start; }
+    #side { grid-column: 2; grid-row: 1; position: sticky; top: 12px; max-height: calc(100vh - 24px); overflow: auto; }
+    #beds { grid-column: 1; grid-row: 1; }
+  }
+  .panel { background: var(--card); border-radius: 14px; padding: 10px 12px; margin-bottom: 12px; }
+  .panel h2 { font-size: 13px; text-transform: uppercase; letter-spacing: .04em; color: var(--muted); margin: 2px 0 8px; }
+  .ph { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
+  .ph h2 { margin-bottom: 6px; }
+  .mode { display: flex; border: 1px solid var(--line); border-radius: 8px; overflow: hidden; }
+  .mode button { border: 0; border-radius: 0; padding: 4px 8px; font-size: 12px; color: var(--muted); }
+  .mode button.on { background: var(--text); color: var(--bg); }
+  .nt { display: flex; align-items: baseline; gap: 8px; flex-wrap: wrap; margin: 2px 0 8px; }
+  .nt .room { font-size: 24px; }
+  .nt .step { font-size: 17px; font-weight: 700; }
+  .nbtn { display: flex; gap: 6px; flex-wrap: wrap; }
+  .nbtn button { padding: 6px 10px; font-size: 14px; }
+  .pace { font-size: 14px; }
+  .pace .steps { display: flex; flex-wrap: wrap; gap: 4px 12px; color: var(--muted); }
+  .pace .steps b { color: var(--text); }
+  .pace .eta { margin-top: 6px; font-weight: 600; }
+  .pace .eta b { color: var(--accent); font-size: 17px; }
+  .pace small { color: var(--muted); }
+  .row.flash { outline: 3px solid var(--accent); outline-offset: -3px; }
+  .row .addp { padding: 6px 0; font-size: 18px; line-height: 1; color: var(--accent); }
+  .row .extra .pend { font-weight: 600; }
+
+  header { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 12px; margin-bottom: 12px; }
+  header h1 { font-size: 22px; margin: 0; }
+  #progress { flex: 1; display: flex; align-items: center; gap: 10px; min-width: 240px; }
+  .pbar { flex: 0 0 110px; height: 10px; background: var(--line); border-radius: 99px; overflow: hidden; }
+  .pbar i { display: block; height: 100%; width: 0; background: var(--on); border-radius: 99px; transition: width .4s; }
+  #summary { color: var(--muted); font-size: 14px; }
+  #summary .c-done { color: var(--on); font-weight: 700; }
+  #summary .c-left { color: var(--med); font-weight: 700; }
+  #summary .c-all { color: var(--on); font-weight: 700; }
+  .primary { background: var(--accent); border-color: var(--accent); color: #fff; font-weight: 600; }
+
+  .banner { background: var(--card); border: 1px solid var(--accent); border-radius: 12px;
+    padding: 10px 12px; margin-bottom: 12px; display: flex; align-items: center; gap: 12px; }
+  .banner span { flex: 1; }
+
+  #due:empty { display: none; }
+  #due h2, .sheet h3 { font-size: 13px; text-transform: uppercase; letter-spacing: .04em; color: var(--muted); margin: 4px 0 6px; }
+  .due { display: flex; align-items: center; gap: 10px; padding: 6px 0; border-top: 1px solid var(--line); }
+  .due:first-of-type { border-top: 0; }
+  .due span { flex: 1; }
+  .due.late em { color: var(--red); font-style: normal; font-size: 13px; }
+  .due button { padding: 4px 10px; font-size: 14px; }
+
+  #beds { display: grid; grid-template-columns: repeat(auto-fill, minmax(300px, 1fr)); gap: 12px; }
+  .card { background: var(--card); border-radius: 14px; border-left: 6px solid var(--ok); overflow: hidden; }
+  .card.t-Red { border-left-color: var(--red); }
+  .card.t-Medium { border-left-color: var(--med); }
+  .head, .body { padding: 10px 12px 0; cursor: pointer; }
+  .head { display: flex; align-items: baseline; gap: 8px; }
+  .room { font-size: 22px; font-weight: 700; }
+  .los { color: var(--muted); font-size: 13px; }
+  .tag { font-size: 12px; font-weight: 600; padding: 2px 8px; border-radius: 99px; }
+  .tag.t-Red { background: var(--red-bg); color: var(--red); }
+  .tag.t-Medium { background: var(--med-bg); color: var(--med); }
+  .tag.t-OK { background: var(--ok-bg); color: var(--ok); }
+  .prog { margin-left: auto; font-weight: 600; color: var(--muted); }
+  .prog.done { color: var(--on); }
+  .body p { margin: 4px 0; }
+  .status { font-weight: 500; }
+  .hl { background: var(--hl); color: var(--hl-text); border-radius: 8px; padding: 4px 8px; font-weight: 600; }
+  .rem { color: var(--muted); font-size: 14px; }
+  .checks { display: grid; grid-template-columns: repeat(4, 1fr) 1.1fr; gap: 6px; padding: 10px 12px 12px; }
+  .chk { padding: 10px 0; font-size: 14px; font-weight: 600; }
+  .chk.on { background: var(--on-bg); border-color: var(--on); color: var(--on); }
+  .chk.dc { color: var(--red); border-color: var(--red); }
+  .chk.dc.pending { background: var(--med-bg); border-color: var(--med); color: var(--med); }
+  .tag.dcp { background: var(--med-bg); color: var(--med); }
+  .card.dc-pending .room { text-decoration: line-through; text-decoration-color: var(--med); }
+  .dcnote { color: var(--med); font-weight: 600; font-size: 14px; }
+  .arch-day { font-size: 13px; text-transform: uppercase; letter-spacing: .04em; color: var(--muted); margin: 8px 0 0; }
+  .arch { padding: 8px 0; border-top: 1px solid var(--line); }
+  .arch .los { margin-left: 6px; }
+  .arch .undo { float: right; padding: 4px 10px; font-size: 13px; }
+  .week { background: var(--on-bg); border-radius: 10px; padding: 8px 12px; font-size: 14px; }
+  .cal-nav { display: flex; align-items: center; gap: 8px; }
+  .cal-nav b { flex: 1; text-align: center; }
+  .cal { display: grid; grid-template-columns: repeat(7, 1fr); gap: 4px; }
+  .cal .wd { font-size: 11px; color: var(--muted); text-align: center; }
+  .cal button { padding: 4px 0; min-height: 48px; display: flex; flex-direction: column; align-items: center;
+    border-radius: 8px; font-size: 12px; color: var(--muted); }
+  .cal button b { font-size: 17px; color: var(--text); }
+  .cal button.today { border-color: var(--accent); }
+  .cal button.h1 { background: color-mix(in srgb, var(--on) 18%, var(--card)); }
+  .cal button.h2 { background: color-mix(in srgb, var(--on) 40%, var(--card)); }
+  .cal button.h3 { background: var(--on); color: var(--card); }
+  .cal button.h3 b { color: var(--card); }
+  .del-link { border: 0; background: none; color: var(--red); font-size: 14px; }
+  button:disabled { opacity: .45; cursor: default; }
+  .empty { color: var(--muted); text-align: center; padding: 40px 0; }
+
+  /* One bed per line */
+  #beds.list { display: block; background: var(--card); border-radius: 14px; overflow: hidden; }
+  .row { display: grid; grid-template-columns: 92px repeat(4, 56px) 64px 1fr 40px; align-items: center; gap: 6px;
+    padding: 8px 10px; border-left: 5px solid var(--ok); border-top: 1px solid var(--line); }
+  .row:first-child { border-top: 0; }
+  .row.t-Red { border-left-color: var(--red); }
+  .row.t-Medium { border-left-color: var(--med); }
+  /* Whole row takes its triage color so Red/Medium stand out at a glance. */
+  .row.t-OK { background: var(--ok-bg); }
+  .row.t-Medium { background: var(--med-bg); }
+  .row.t-Red { background: var(--red-bg); }
+  .row.t-Medium .room { color: var(--med); }
+  .row.t-Red .room { color: var(--red); }
+  .row .note { background: var(--card); }
+  /* Done toggles get a solid fill so they don't blend into the green OK row. */
+  .row .chk.on { background: var(--on); border-color: var(--on); color: var(--card); }
+  /* Finished beds fade back so the eye lands on what's left. */
+  .row.done > :not(.extra) { opacity: .5; }
+  .row .who small b { color: var(--on); }
+  #filter.on { background: var(--text); border-color: var(--text); color: var(--bg); }
+  .left { margin: 8px 0; padding: 10px 12px; background: var(--med-bg); border-radius: 10px; font-size: 14px; }
+  .left div { margin: 2px 0; }
+  .missed { color: var(--red); font-weight: 600; }
+  .hist { font-size: 14px; padding: 3px 0; }
+  .hist span { margin-left: 8px; }
+  .hist .y { color: var(--on); }
+  .hist .n { color: var(--red); font-weight: 600; }
+  .row .who { cursor: pointer; line-height: 1.15; }
+  .row .room { font-size: 19px; }
+  .row .who small { display: block; font-size: 11px; color: var(--muted); }
+  .row .chk { padding: 8px 0; font-size: 13px; }
+  .row.dc-pending .room { text-decoration: line-through; text-decoration-color: var(--med); }
+  .row .note { padding: 8px 10px; }
+  .row .extra { grid-column: 2 / -1; display: flex; flex-wrap: wrap; gap: 4px 10px; font-size: 13px; }
+  .row .extra:empty { display: none; }
+  .row .extra .hl { padding: 2px 8px; }
+  @media (max-width: 640px) {
+    .row { grid-template-columns: 64px repeat(4, 1fr) 1.15fr; }
+    .row .note { grid-column: 1 / 6; }
+    .row .extra { grid-column: 1 / -1; }
+  }
+
+  #modal { position: fixed; inset: 0; background: rgba(0,0,0,.45); display: flex;
+    align-items: flex-end; justify-content: center; z-index: 10; }
+  #modal[hidden] { display: none; }
+  .sheet { background: var(--card); width: 100%; max-width: 520px; max-height: 92vh; overflow: auto;
+    border-radius: 18px 18px 0 0; padding: 16px; display: flex; flex-direction: column; gap: 10px; }
+  @media (min-width: 600px) { #modal { align-items: center; } .sheet { border-radius: 18px; } }
+  .sheet h2 { margin: 0; font-size: 20px; }
+  .sheet label { display: flex; flex-direction: column; gap: 4px; font-size: 13px; color: var(--muted); }
+  .seg { display: grid; grid-template-columns: repeat(3, 1fr); gap: 6px; }
+  .seg button.on.t-OK { background: var(--ok-bg); border-color: var(--ok); color: var(--ok); }
+  .seg button.on.t-Medium { background: var(--med-bg); border-color: var(--med); color: var(--med); }
+  .seg button.on.t-Red { background: var(--red-bg); border-color: var(--red); color: var(--red); }
+  .chips { display: flex; gap: 6px; flex-wrap: wrap; }
+  .chips button { padding: 6px 10px; font-size: 14px; }
+  .addrem { display: grid; grid-template-columns: 1fr 150px; gap: 6px; }
+  .danger { color: var(--red); border-color: var(--red); }
+  .danger.armed { background: var(--red); color: #fff; }
+  .ghost { border: 0; background: none; color: var(--muted); }
+  .muted { color: var(--muted); margin: 0; }
+  hr { border: 0; border-top: 1px solid var(--line); width: 100%; margin: 4px 0; }
+
+  #toast { position: fixed; left: 50%; bottom: 20px; transform: translateX(-50%); background: #333; color: #fff;
+    padding: 10px 16px; border-radius: 10px; font-size: 14px; z-index: 20; max-width: calc(100% - 32px); }
+  #toast[hidden] { display: none; }
+</style>
+</head>
+<body>
+<div class="wrap">
+  <header>
+    <h1 id="date">My Beds</h1>
+    <div id="progress"><div class="pbar"><i id="pfill"></i></div><span id="summary">Loading…</span></div>
+    <button id="filter" data-act="filter">To do only</button>
+    <button data-act="calendar">Calendar</button>
+    <button data-act="archive">Discharged</button>
+    <button data-act="newday">New day</button>
+    <a class="btn" href="./" target="_blank" rel="noopener">👥 Split patients</a>
+    <a class="btn" href="clean.html" target="_blank" rel="noopener" title="Clean list" aria-label="Clean list">📝</a>
+    <button class="primary" data-act="add">+ Add bed</button>
+  </header>
+  <div class="banner" id="banner" hidden>
+    <span>It's a new day. Carry your beds over and reset checklists?</span>
+    <button class="primary" data-act="newday">Start day</button>
+  </div>
+  <div class="layout">
+    <aside id="side">
+      <section class="panel" id="next" hidden></section>
+      <section class="panel pace" id="pace" hidden></section>
+      <section class="panel" id="due"></section>
+    </aside>
+    <main id="beds"></main>
+  </div>
+</div>
+<div id="modal" hidden><div class="sheet" id="sheet"></div></div>
+<div id="toast" hidden></div>
+
+<script>
+// My Beds without Google: the same server functions as Code.gs, run in the browser and saved
+// in this browser's localStorage only. Nothing is sent anywhere. build.py inlines this file
+// into mybeds.html before the My Beds script, so `google.script.run.fn()` calls land here.
+// The rows keep Code.gs's column order, so the logic below follows Code.gs line by line.
+(function () {
+  "use strict";
+  var KEY = "mybeds.local.v1";
+  var TABS = {
+    Active:    ['ID', 'Room', 'Admitted', 'Prechart', 'Note', 'Sign', 'Orders', 'Triage', 'Status', 'Highlight', 'D/C pending', 'Times'],
+    Reminders: ['ID', 'Bed ID', 'Room', 'Reminder', 'Due', 'Done'],
+    Archive:   ['Room', 'Admitted', 'Discharged', 'Triage', 'Status', 'Highlight', 'Bed ID', 'Checks', 'Deleted'],
+    History:   ['Date', 'Bed ID', 'Room', 'Prechart', 'Note', 'Sign', 'Orders'],
+  };
+  var HISTORY_DAYS = 7, PACE_DAYS = 7, PACE_GAP_MIN = 45, TIMES_COL = 12;
+  var BED_KEYS = ['id', 'room', 'admitted', 'prechart', 'note', 'sign', 'orders', 'triage', 'status', 'highlight', 'dcPending', 'times'];
+  var CHECK_KEYS = ['prechart', 'note', 'sign', 'orders'];
+  var TRIAGE = ['OK', 'Medium', 'Red'];
+
+  // ---------- storage ----------
+  function blank() { return { v: 1, Active: [], Reminders: [], Archive: [], History: [], props: {} }; }
+  function valid(db) {
+    return db && typeof db === 'object' && Object.keys(TABS).every(function (k) { return Array.isArray(db[k]); });
+  }
+  function load() {
+    try { var db = JSON.parse(localStorage.getItem(KEY) || 'null'); if (valid(db)) { db.props = db.props || {}; return db; } } catch (e) {}
+    return blank();
+  }
+  var db = load();
+  function save() { localStorage.setItem(KEY, JSON.stringify(db)); }
+
+  // Rows carry their "sheet row" (index + 2) in .row, like rows_() in Code.gs.
+  function rows_(name) {
+    return db[name].map(function (r, i) { var c = r.slice(); c.row = i + 2; return c; });
+  }
+  function append_(name, values) {
+    var r = values.slice();
+    while (r.length < TABS[name].length) r.push('');
+    db[name].push(r);
+  }
+  function deleteRow_(name, row) { db[name].splice(row - 2, 1); }
+  function findRow_(name, id) {
+    var i = db[name].findIndex(function (x) { return String(x[0]) === id; });
+    if (i < 0) throw new Error('Bed not found. Reload the page.');
+    return i + 2;
+  }
+  function cell_(name, row, col) { return db[name][row - 2][col - 1]; }
+  function set_(name, row, col, v) { db[name][row - 2][col - 1] = v; }
+  function today_() {
+    var d = new Date();
+    return d.getFullYear() + '-' + ('0' + (d.getMonth() + 1)).slice(-2) + '-' + ('0' + d.getDate()).slice(-2);
+  }
+  function str_(v) { return String(v || ''); }
+  function uid_() {
+    var b = new Uint8Array(4); crypto.getRandomValues(b);
+    return 'id' + Array.prototype.map.call(b, function (x) { return ('0' + x.toString(16)).slice(-2); }).join('');
+  }
+  function withLock_(fn) { fn(); save(); return getState(); }
+
+  // ---------- reads ----------
+  function getState() {
+    var beds = rows_('Active').map(function (r) {
+      var bed = {};
+      BED_KEYS.forEach(function (k, i) { bed[k] = r[i]; });
+      bed.id = String(bed.id);
+      bed.room = String(bed.room);
+      bed.admitted = str_(bed.admitted);
+      CHECK_KEYS.forEach(function (k) { bed[k] = bed[k] === true; });
+      bed.dcPending = bed.dcPending === true;
+      bed.triage = TRIAGE.indexOf(bed.triage) >= 0 ? bed.triage : 'OK';
+      bed.times = times_(bed.times);
+      return bed;
+    });
+    var reminders = rows_('Reminders')
+      .filter(function (r) { return r[5] !== true; })
+      .map(function (r) { return { id: String(r[0]), bedId: String(r[1]), room: String(r[2]), text: r[3], due: str_(r[4]) }; });
+    var day = db.props.day || today_();
+    return { today: today_(), day: day, beds: beds, reminders: reminders, history: history_(beds), pace: paceDays_() };
+  }
+  function history_(beds) {
+    var ids = {}; beds.forEach(function (b) { ids[b.id] = 1; });
+    var out = {};
+    rows_('History').forEach(function (r) {
+      var id = String(r[1]);
+      if (!ids[id]) return;
+      var h = { date: str_(r[0]) };
+      CHECK_KEYS.forEach(function (k, i) { h[k] = r[3 + i] === true; });
+      (out[id] = out[id] || []).push(h);
+    });
+    Object.keys(out).forEach(function (id) {
+      var list = out[id];
+      list.sort(function (a, b) { return b.date.localeCompare(a.date); });
+      list.length = Math.min(list.length, HISTORY_DAYS);
+    });
+    return out;
+  }
+
+  // ---------- writes (each returns fresh state) ----------
+  function addBed(bed) {
+    return withLock_(function () {
+      var triage = TRIAGE.indexOf(bed.triage) >= 0 ? bed.triage : 'OK';
+      append_('Active', [uid_(), String(bed.room).trim(), today_(), false, false, false, false,
+        triage, bed.status || '', bed.highlight || '', false, '']);
+    });
+  }
+  function setField(id, key, value) {
+    if (CHECK_KEYS.indexOf(key) < 0) throw new Error('Unknown field: ' + key);
+    return withLock_(function () {
+      var row = findRow_('Active', id);
+      set_('Active', row, BED_KEYS.indexOf(key) + 1, value === true);
+      var t = times_(cell_('Active', row, TIMES_COL));
+      if (value === true) t[key] = Date.now(); else delete t[key];
+      set_('Active', row, TIMES_COL, JSON.stringify(t));
+    });
+  }
+  function times_(v) {
+    try { var t = JSON.parse(v || '{}'); return t && typeof t === 'object' ? t : {}; } catch (e) { return {}; }
+  }
+  function paceOf_(marks) {
+    marks.sort(function (a, b) { return a.t - b.t; });
+    var out = {};
+    for (var i = 1; i < marks.length; i++) {
+      var g = (marks[i].t - marks[i - 1].t) / 60000;
+      if (g <= 0 || g > PACE_GAP_MIN) continue;
+      var s = out[marks[i].k] = out[marks[i].k] || [0, 0];
+      s[0] += g; s[1]++;
+    }
+    return out;
+  }
+  function paceDays_() {
+    try { return JSON.parse(db.props.pace || '[]'); } catch (e) { return []; }
+  }
+  function updateBed(id, f) {
+    return withLock_(function () {
+      var row = findRow_('Active', id);
+      var triage = TRIAGE.indexOf(f.triage) >= 0 ? f.triage : 'OK';
+      set_('Active', row, 2, String(f.room).trim());
+      set_('Active', row, 8, triage);
+      set_('Active', row, 9, f.status || '');
+      set_('Active', row, 10, f.highlight || '');
+    });
+  }
+  function setDcPending(id, value) {
+    return withLock_(function () {
+      set_('Active', findRow_('Active', id), BED_KEYS.indexOf('dcPending') + 1, value === true);
+    });
+  }
+  function discharge(id) { return withLock_(function () { archive_(id, false); }); }
+  function archive_(id, deleted) {
+    var row = findRow_('Active', id);
+    var r = db.Active[row - 2];
+    var checks = CHECK_KEYS.filter(function (k, i) { return r[3 + i] === true; }).join(',');
+    append_('Archive', [String(r[1]), str_(r[2]), today_(), r[7], r[8], r[9], String(r[0]), checks, deleted]);
+    deleteRow_('Active', row);
+    dropReminders_(id);
+  }
+  function restoreBed(row, room, discharged, dcPending) {
+    return withLock_(function () {
+      var r = rows_('Archive').find(function (x) { return x.row === row; });
+      if (!r || String(r[0]) !== room || str_(r[2]) !== discharged) {
+        throw new Error('The Discharged list changed. Close it and try again.');
+      }
+      var checks = String(r[7] || '').split(',');
+      append_('Active', [String(r[6] || '') || uid_(), String(r[0]), str_(r[1])]
+        .concat(CHECK_KEYS.map(function (k) { return checks.indexOf(k) >= 0; }))
+        .concat([TRIAGE.indexOf(r[3]) >= 0 ? r[3] : 'OK', String(r[4] || ''), String(r[5] || ''), dcPending === true, '']));
+      deleteRow_('Archive', row);
+    });
+  }
+  function deleteBed(id) { return withLock_(function () { archive_(id, true); }); }
+  function getArchive() {
+    return rows_('Archive').map(function (r) {
+      return {
+        room: String(r[0]), admitted: str_(r[1]), discharged: str_(r[2]),
+        triage: String(r[3] || 'OK'), status: String(r[4] || ''), highlight: String(r[5] || ''),
+        deleted: r[8] === true, row: r.row,
+      };
+    }).reverse();
+  }
+  function getCalendar() {
+    var archive = rows_('Archive');
+    var deleted = {}; archive.filter(function (r) { return r[8] === true; }).forEach(function (r) { deleted[String(r[6])] = 1; });
+    var out = {};
+    var add = function (date, id, room, done, dc) {
+      var day = out[date] = out[date] || {};
+      var prev = day[id] || {};
+      day[id] = { room: room, done: done || prev.done === true, dc: dc || prev.dc === true };
+    };
+    var allDone = function (r) { return CHECK_KEYS.every(function (k, i) { return r[3 + i] === true; }); };
+    rows_('History').forEach(function (r) {
+      if (!deleted[String(r[1])]) add(str_(r[0]), String(r[1]), String(r[2]), allDone(r), false);
+    });
+    archive.filter(function (r) { return r[8] !== true; })
+      .forEach(function (r) { add(str_(r[2]), String(r[6] || 'row' + r.row), String(r[0]), true, true); });
+    var day = db.props.day || today_();
+    rows_('Active').forEach(function (r) { add(day, String(r[0]), String(r[1]), allDone(r), false); });
+    return out;
+  }
+  function dropReminders_(id) {
+    db.Reminders = db.Reminders.filter(function (x) { return !(String(x[1]) === id && x[5] !== true); });
+  }
+  function newDay() {
+    return withLock_(function () {
+      var day = db.props.day || today_();
+      db.History = db.History.filter(function (x) { return str_(x[0]) !== day; });
+      db.Active.forEach(function (r) {
+        db.History.push([day, String(r[0]), String(r[1])].concat(CHECK_KEYS.map(function (k, i) { return r[3 + i] === true; })));
+      });
+      // History is only read for the last few days (checks) and the calendar: keep about a year.
+      if (db.History.length > 20000) db.History = db.History.slice(-20000);
+      var marks = [];
+      db.Active.forEach(function (r) {
+        var t = times_(r[TIMES_COL - 1]);
+        Object.keys(t).forEach(function (k) { if (CHECK_KEYS.indexOf(k) >= 0) marks.push({ k: k, t: Number(t[k]) }); });
+      });
+      var pace = paceOf_(marks);
+      if (Object.keys(pace).length) {
+        var days = paceDays_().filter(function (x) { return x.d !== day; });
+        days.push({ d: day, s: pace });
+        db.props.pace = JSON.stringify(days.slice(-PACE_DAYS));
+      }
+      db.Active.forEach(function (r) { for (var i = 3; i < 7; i++) r[i] = false; r[TIMES_COL - 1] = ''; });
+      db.props.day = today_();
+    });
+  }
+  function addReminder(bedId, text, due) {
+    return withLock_(function () {
+      var row = findRow_('Active', bedId);
+      append_('Reminders', [uid_(), bedId, String(cell_('Active', row, 2)), String(text).trim(), due, false]);
+    });
+  }
+  function completeReminder(id) {
+    return withLock_(function () {
+      var r = db.Reminders.find(function (x) { return String(x[0]) === id; });
+      if (r) r[5] = true;
+    });
+  }
+
+  var API = { getState: getState, addBed: addBed, setField: setField, updateBed: updateBed, setDcPending: setDcPending,
+    discharge: discharge, restoreBed: restoreBed, deleteBed: deleteBed, getArchive: getArchive, getCalendar: getCalendar,
+    newDay: newDay, addReminder: addReminder, completeReminder: completeReminder };
+
+  // google.script.run.withSuccessHandler(ok).withFailureHandler(fail).fn(args): answered a moment
+  // later, like the real thing, so the page code runs unchanged.
+  function runner() {
+    var ok = null, fail = null, r = {
+      withSuccessHandler: function (f) { ok = f; return r; },
+      withFailureHandler: function (f) { fail = f; return r; },
+    };
+    Object.keys(API).forEach(function (name) {
+      r[name] = function () {
+        var args = arguments;
+        setTimeout(function () {
+          var out;
+          try { out = API[name].apply(null, args); }
+          catch (e) { if (fail) fail(e); return; }
+          if (ok) ok(out);
+        }, 0);
+      };
+    });
+    return r;
+  }
+  window.google = { script: {} };
+  Object.defineProperty(window.google.script, 'run', { get: runner });
+
+  // ---------- backup file + notice ----------
+  function backup() {
+    var d = new Date(), fn = 'my-beds-backup-' + today_() + '.json';
+    var url = URL.createObjectURL(new Blob([JSON.stringify(db)], { type: 'application/json' }));
+    var a = document.createElement('a'); a.href = url; a.download = fn;
+    document.body.appendChild(a); a.click(); a.remove();
+    setTimeout(function () { URL.revokeObjectURL(url); }, 2000);
+    db.props.backup = d.getTime(); save();
+    note();
+  }
+  function restore(file) {
+    file.text().then(function (t) {
+      var x = null; try { x = JSON.parse(t); } catch (e) {}
+      if (!valid(x)) { alert('That file is not a My Beds backup.'); return; }
+      if (!confirm('Replace the beds on this browser with the ones in ' + file.name + '?')) return;
+      x.props = x.props || {}; db = x; save(); location.reload();
+    });
+  }
+  function note() {
+    var el = document.getElementById('local-note');
+    if (!el) return;
+    var b = db.props.backup, s = b ? 'Last backup ' + new Date(b).toLocaleDateString() + '.' : 'No backup yet.';
+    el.querySelector('.ln-b').textContent = s;
+  }
+  document.addEventListener('DOMContentLoaded', function () {
+    var st = document.createElement('style');
+    st.textContent = '#local-note{display:flex;flex-wrap:wrap;gap:6px 12px;align-items:center;font-size:12.5px;line-height:1.35;' +
+      'background:#fff7e0;color:#5a4300;border:1px solid #e8d48a;border-radius:10px;padding:8px 12px;margin:0 0 12px}' +
+      '#local-note span{flex:1;min-width:220px}#local-note button{font-size:12.5px;padding:5px 10px}' +
+      '@media (prefers-color-scheme: dark){#local-note{background:#2d2610;color:#f0dc9a;border-color:#5a4a1a}}';
+    document.head.appendChild(st);
+    var bar = document.createElement('div');
+    bar.id = 'local-note';
+    bar.innerHTML = '<span>🔒 Saved only in this browser, on this device. Nothing is sent anywhere. ' +
+      'Use room numbers and short notes: <b>no names, MRNs or dates of birth</b>. Use a device with a passcode. ' +
+      '<i class="ln-b"></i></span>' +
+      '<button type="button" id="ln-save">💾 Save backup</button><button type="button" id="ln-load">📂 Load backup</button>' +
+      '<input type="file" id="ln-file" accept=".json,application/json" hidden>';
+    var hdr = document.querySelector('header');
+    hdr.parentNode.insertBefore(bar, hdr.nextSibling);
+    document.getElementById('ln-save').onclick = backup;
+    document.getElementById('ln-load').onclick = function () { document.getElementById('ln-file').click(); };
+    document.getElementById('ln-file').onchange = function (e) { var f = e.target.files[0]; e.target.value = ''; if (f) restore(f); };
+    note();
+  });
+})();
+</script>
+<script>
+const CHECKS = [['prechart', 'Pre'], ['note', 'Note'], ['sign', 'Sign'], ['orders', 'Ord']];
+const RANK = { Red: 0, Medium: 1, OK: 2 };
+let state = null, pending = 0, editing = null, archive = [], cal = null;
+// "To do only" is remembered per device; storage can be blocked, so it falls back to off.
+let todoOnly = false;
+try { todoOnly = localStorage.getItem('todoOnly') === '1'; } catch (e) {}
+// "Next" order: 'patient' finishes the bed you're on, 'step' does one step on every bed first.
+let nextMode = 'patient';
+try { nextMode = localStorage.getItem('nextMode') === 'step' ? 'step' : 'patient'; } catch (e) {}
+const skipped = new Set();   // beds put at the back of "Next" for now (this page only)
+
+const $ = s => document.querySelector(s);
+const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+const pad = n => String(n).padStart(2, '0');
+const parse = s => { const [y, m, d] = s.split('-').map(Number); return new Date(y, m - 1, d); };
+const iso = d => `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`;
+const addDays = (s, n) => { const d = parse(s); d.setDate(d.getDate() + n); return iso(d); };
+const fmt = s => s ? parse(s).toLocaleDateString('en-US', { weekday: 'short', month: 'numeric', day: 'numeric' }) : '';
+const los = b => b.admitted ? Math.round((parse(state.today) - parse(b.admitted)) / 864e5) + 1 : 1;
+const done = b => CHECKS.every(([k]) => b[k]);
+const missing = b => CHECKS.filter(([k]) => !b[k]).map(([, label]) => label);
+// A bed with a pending discharge summary still counts as work left.
+const finished = b => done(b) && !b.dcPending;
+const pastDays = b => state.history?.[b.id] || [];
+const dayName = d => d === state.day ? 'Earlier today' : d === addDays(state.day, -1) ? 'Yesterday' : fmt(d);
+const bed = id => state.beds.find(b => b.id === id);
+
+// ---------- Server sync ----------
+
+// Don't redraw the list while a note is being typed; it would steal focus.
+const typing = () => document.activeElement?.classList.contains('note');
+
+function apply(s) {
+  state = s;
+  if (!typing()) render();
+  if (editing) renderRems(editing);
+}
+
+function call(fn, ...args) {
+  pending++;
+  google.script.run
+    .withSuccessHandler(s => { if (!--pending) apply(s); })
+    .withFailureHandler(e => { pending--; toast('Not saved: ' + e.message); refresh(); })
+    [fn](...args);
+}
+
+function refresh() {
+  if (pending) return;
+  google.script.run
+    .withSuccessHandler(s => { if (!pending) apply(s); })
+    .withFailureHandler(e => toast(e.message))
+    .getState();
+}
+
+// ---------- Board ----------
+
+function render() {
+  // Red first, then by room — rows don't jump around as boxes get checked.
+  const beds = [...state.beds].sort((a, b) =>
+    RANK[a.triage] - RANK[b.triage] || a.room.localeCompare(b.room, undefined, { numeric: true }));
+  // Complete = all four checks and no discharge summary hanging.
+  const complete = beds.filter(finished).length;
+  const left = beds.length - complete;
+  const red = beds.filter(b => b.triage === 'Red').length;
+
+  $('#date').textContent = fmt(state.day);
+  $('#pfill').style.width = beds.length ? `${Math.round(complete / beds.length * 100)}%` : '0';
+  $('#summary').innerHTML = !beds.length ? 'No beds'
+    : !left ? `<span class="c-all">🎉 All ${beds.length} complete!</span>`
+    : `<span class="c-done">✓ ${complete} complete</span> · <span class="c-left">⏳ ${left} pending</span>`
+      + (red ? ` · ${red} Red` : '');
+  $('#banner').hidden = state.day >= state.today;
+
+  // To do today: reminders due today, plus older ones not done yet (they carry over).
+  const due = state.reminders.filter(r => r.due <= state.today).sort((a, b) =>
+    a.due.localeCompare(b.due) || a.room.localeCompare(b.room, undefined, { numeric: true }));
+  $('#due').innerHTML = `<h2>📌 To do today${due.length ? ' (' + due.length + ')' : ''}</h2>` + (due.length ? due.map(r => `
+    <div class="due ${r.due < state.today ? 'late' : ''}">
+      <span><b>${esc(r.room)}</b> · ${esc(r.text)}${r.due < state.today ? ` <em>↩ ${r.due === addDays(state.today, -1) ? 'yesterday' : fmt(r.due)}</em>` : ''}</span>
+      <button data-act="rdone" data-id="${r.id}">Done</button>
+    </div>`).join('') : '<p class="muted">Nothing pending. Tap <b>＋</b> on a bed to add one.</p>');
+  renderNext(beds);
+  renderPace(beds);
+
+  $('#filter').classList.toggle('on', todoOnly);
+  const shown = todoOnly ? beds.filter(b => !finished(b)) : beds;
+  $('#beds').className = shown.length ? 'list' : '';
+  $('#beds').innerHTML = shown.length ? shown.map(row).join('')
+    : !beds.length ? '<p class="empty">No beds yet. Tap <b>+ Add bed</b> to start.</p>'
+    : `<p class="empty">🎉 All ${beds.length} beds are done. Tap <b>To do only</b> again to see them all.</p>`;
+}
+
+const todayFor = b => state.reminders.filter(r => r.bedId === b.id && r.due <= state.today);
+
+// ---------- Next ----------
+
+const STEP = Object.fromEntries(CHECKS);
+const lastMark = b => Math.max(0, ...Object.values(b.times || {}).map(Number));
+// beds: already in triage + room order.
+function nextTask(beds) {
+  let open = beds.filter(b => !finished(b));
+  if (!open.length) return null;
+  open = [...open.filter(b => !skipped.has(b.id)), ...open.filter(b => skipped.has(b.id))];
+  const todo = open.filter(b => missing(b).length);
+  if (nextMode === 'step') {
+    for (const [k] of CHECKS) { const b = todo.find(x => !x[k]); if (b) return { b, k }; }
+  } else {
+    // Keep going on the bed you touched last, if it still has steps left.
+    const cur = todo.filter(b => !skipped.has(b.id) && lastMark(b)).sort((x, y) => lastMark(y) - lastMark(x))[0];
+    const b = cur || todo[0];
+    if (b) return { b, k: CHECKS.find(([k]) => !b[k])[0] };
+  }
+  return { b: open[0], k: 'dc' };   // only discharge summaries left
+}
+
+function renderNext(beds) {
+  const box = $('#next');
+  box.hidden = !beds.length;
+  if (!beds.length) return;
+  const n = nextTask(beds);
+  const mode = `<div class="mode">${[['patient', 'By patient'], ['step', 'By step']].map(([m, l]) =>
+    `<button data-act="mode" data-m="${m}" class="${nextMode === m ? 'on' : ''}">${l}</button>`).join('')}</div>`;
+  box.innerHTML = `<div class="ph"><h2>▶ Next</h2>${mode}</div>` + (!n
+    ? '<p class="muted">🎉 Everything is done.</p>'
+    : `<div class="nt"><span class="room">${esc(n.b.room)}</span><span class="tag t-${n.b.triage}">${n.b.triage}</span>
+        <span class="step">${n.k === 'dc' ? 'D/C summary' : STEP[n.k]}</span></div>
+      <div class="nbtn">
+        ${n.k === 'dc' ? '' : `<button class="primary" data-act="toggle" data-id="${n.b.id}" data-k="${n.k}">✓ ${STEP[n.k]} done</button>`}
+        <button data-act="goto" data-id="${n.b.id}">Go to bed</button>
+        <button class="ghost" data-act="skip" data-id="${n.b.id}">Skip</button>
+      </div>`);
+}
+
+// ---------- Pace ----------
+// Minutes per step from the times each box was checked (same rule as paceOf_ in Code.gs:
+// the gap before a check counts for that check; the first check and breaks over 45 min don't).
+
+function paceOf(marks) {
+  marks = [...marks].sort((a, b) => a.t - b.t);
+  const out = {};
+  for (let i = 1; i < marks.length; i++) {
+    const g = (marks[i].t - marks[i - 1].t) / 60000;
+    if (g <= 0 || g > 45) continue;
+    const s = out[marks[i].k] = out[marks[i].k] || [0, 0];
+    s[0] += g; s[1]++;
+  }
+  return out;
+}
+const mins = m => m < 1 ? '<1m' : m < 60 ? Math.round(m) + 'm' : Math.floor(m / 60) + 'h ' + pad(Math.round(m % 60)) + 'm';
+
+function renderPace(beds) {
+  const box = $('#pace');
+  const marks = [];
+  beds.forEach(b => Object.entries(b.times || {}).forEach(([k, t]) => { if (STEP[k]) marks.push({ k, t: Number(t) }); }));
+  const today = paceOf(marks);
+  const past = {};
+  (state.pace || []).forEach(d => Object.entries(d.s || {}).forEach(([k, [m, n]]) => {
+    const s = past[k] = past[k] || [0, 0]; s[0] += m; s[1] += n;
+  }));
+  // Today's pace once there are 2+ of a step, otherwise the last 7 days.
+  const avg = {}, from = {};
+  CHECKS.forEach(([k]) => {
+    if (today[k] && today[k][1] >= 2) { avg[k] = today[k][0] / today[k][1]; from[k] = 'today'; }
+    else if (past[k] && past[k][1] >= 3) { avg[k] = past[k][0] / past[k][1]; from[k] = '7d'; }
+  });
+  const known = Object.values(avg);
+  box.hidden = !beds.length;
+  if (!beds.length) return;
+  if (!known.length) {
+    box.innerHTML = '<h2>⏱ Pace</h2><p class="muted">Shows up after you check a few boxes today.</p>';
+    return;
+  }
+  const fallback = known.reduce((a, b) => a + b, 0) / known.length;
+  let left = 0, minsLeft = 0;
+  beds.filter(b => !finished(b)).forEach(b => missing(b).forEach(label => {
+    const k = CHECKS.find(([, l]) => l === label)[0];
+    left++; minsLeft += avg[k] ?? fallback;
+  }));
+  const end = new Date(Date.now() + minsLeft * 60000);
+  const anyPast = Object.values(from).includes('7d');
+  box.innerHTML = `<h2>⏱ Pace</h2>
+    <div class="steps">${CHECKS.map(([k, l]) => `<span>${l} <b>${avg[k] != null ? mins(avg[k]) : '–'}</b>${from[k] === '7d' ? '*' : ''}</span>`).join('')}</div>
+    <div class="eta">${left ? `${left} step${left > 1 ? 's' : ''} left · ~${mins(minsLeft)} → done ≈ <b>${end.toLocaleTimeString('en-US', { hour: 'numeric', minute: '2-digit' })}</b>`
+      : '✓ All steps done'}</div>
+    <small>Minutes per patient for each step${anyPast ? ' · * last 7 days until today has 2+' : ''} · breaks over 45 min not counted</small>`;
+}
+
+function openAddTodo(id) {
+  const b = bed(id);
+  if (!b) return;
+  show(`
+    <h2>To do · ${esc(b.room)}</h2>
+    <input id="p-text" placeholder="f/u K+ at 2pm" enterkeyhint="done" autocomplete="off">
+    <button class="primary" id="p-add">Add for today</button>
+    <button class="ghost" data-act="close">Cancel</button>`);
+  const add = () => {
+    const text = $('#p-text').value.trim();
+    if (!text) return $('#p-text').focus();
+    state.reminders.push({ id: 'tmp' + Date.now(), bedId: id, room: b.room, text, due: state.today });
+    closeModal();
+    render();
+    call('addReminder', id, text, state.today);
+  };
+  $('#p-add').onclick = add;
+  $('#p-text').onkeydown = e => { if (e.key === 'Enter') add(); };
+  $('#p-text').focus();
+}
+
+function row(b) {
+  const upcoming = state.reminders.filter(r => r.bedId === b.id && r.due > state.today)
+    .sort((x, y) => x.due.localeCompare(y.due));
+  const prev = pastDays(b)[0];
+  const missed = prev ? missing(prev) : [];
+  return `
+  <div class="row t-${b.triage} ${b.dcPending ? 'dc-pending' : ''} ${finished(b) ? 'done' : ''}" data-bed="${b.id}">
+    <div class="who" data-act="edit" data-id="${b.id}">
+      <span class="room">${esc(b.room)}</span>
+      <small>${b.triage} · Day ${los(b)} · ${done(b) ? '<b>✓</b>' : `${4 - missing(b).length}/4`}</small>
+    </div>
+    ${CHECKS.map(([k, label]) =>
+      `<button class="chk ${b[k] ? 'on' : ''}" data-act="toggle" data-id="${b.id}" data-k="${k}">${b[k] ? '✓ ' : ''}${label}</button>`).join('')}
+    <button class="chk dc ${b.dcPending ? 'pending' : ''}" data-act="dc" data-id="${b.id}">${b.dcPending ? '⏳ D/C' : 'D/C'}</button>
+    <input class="note" data-id="${b.id}" value="${esc(b.status)}" placeholder="Write a note…" enterkeyhint="done">
+    <button class="addp" data-act="addp" data-id="${b.id}" title="Add a to-do for today">＋</button>
+    <div class="extra">${[
+      ...todayFor(b).map(r => `<span class="pend">📌 ${esc(r.text)}</span>`),
+      b.dcPending ? '<span class="dcnote">⏳ Discharge summary pending</span>' : '',
+      missed.length ? `<span class="missed">↩ ${dayName(prev.date)} missed: ${missed.join(', ')}</span>` : '',
+      b.highlight ? `<span class="hl">⚠ ${esc(b.highlight)}</span>` : '',
+      ...upcoming.map(r => `<span class="rem">🔔 ${fmt(r.due)} · ${esc(r.text)}</span>`),
+    ].join('')}</div>
+  </div>`;
+}
+
+// ---------- Modals ----------
+
+function show(html) {
+  $('#sheet').innerHTML = html;
+  $('#modal').hidden = false;
+}
+
+function closeModal() {
+  $('#modal').hidden = true;
+  editing = null;
+}
+
+function triagePicker(current) {
+  return `<div class="seg" id="f-triage">${Object.keys(RANK).reverse().map(t =>
+    `<button type="button" class="t-${t} ${current === t ? 'on' : ''}" data-t="${t}">${t}</button>`).join('')}</div>`;
+}
+
+function wireTriage() {
+  $('#f-triage').onclick = e => {
+    const btn = e.target.closest('[data-t]');
+    if (!btn) return;
+    $('#f-triage').querySelectorAll('button').forEach(x => x.classList.toggle('on', x === btn));
+  };
+}
+
+const pickedTriage = () => $('#f-triage .on')?.dataset.t || 'OK';
+
+function openAdd() {
+  show(`
+    <h2>Add bed</h2>
+    <label>Room<input id="f-room" inputmode="numeric" autocomplete="off" placeholder="405"></label>
+    ${triagePicker('OK')}
+    <label>Status<input id="f-status" placeholder="Admission"></label>
+    <label>Highlight<input id="f-hl" placeholder="Insulin sliding scale / update home meds"></label>
+    <button class="primary" id="save">Add</button>
+    <button class="ghost" data-act="close">Cancel</button>`);
+  wireTriage();
+  $('#f-room').focus();
+  $('#save').onclick = () => {
+    const room = $('#f-room').value.trim();
+    if (!room) return $('#f-room').focus();
+    if (state.beds.some(b => b.room === room)) return toast(`Room ${room} is already on your list.`);
+    call('addBed', { room, triage: pickedTriage(), status: $('#f-status').value, highlight: $('#f-hl').value });
+    toast(`Adding ${room}…`);
+    closeModal();
+  };
+}
+
+function openEdit(id) {
+  const b = bed(id);
+  if (!b) return;
+  editing = id;
+  show(`
+    <h2>Bed ${esc(b.room)} <span class="los">· Day ${los(b)} · admitted ${fmt(b.admitted)}</span></h2>
+    <label>Room<input id="f-room" inputmode="numeric" value="${esc(b.room)}"></label>
+    ${triagePicker(b.triage)}
+    <label>Status<input id="f-status" value="${esc(b.status)}" placeholder="Pending 2D echo"></label>
+    <label>Highlight<input id="f-hl" value="${esc(b.highlight)}" placeholder="Insulin sliding scale / update home meds"></label>
+    <button class="primary" id="save">Save</button>
+    <hr>
+    <h3>Reminders</h3>
+    <div id="rem-list"></div>
+    <div class="addrem">
+      <input id="r-text" placeholder="Start steroids">
+      <input id="r-due" type="date" value="${addDays(state.today, 1)}">
+    </div>
+    <div class="chips" id="chips">${[0, 1, 2, 3, 7].map(n =>
+      `<button type="button" data-n="${n}">${n ? '+' + n + ' days' : 'Today'}</button>`).join('')}</div>
+    <button id="r-add">Add reminder</button>
+    <hr>
+    <h3>History</h3>
+    ${pastDays(b).map(h => `<div class="hist"><b>${dayName(h.date)}</b>${CHECKS.map(([k, label]) =>
+      `<span class="${h[k] ? 'y' : 'n'}">${h[k] ? '✓' : '✗'} ${label}</span>`).join('')}</div>`).join('')
+      || '<p class="muted">Nothing saved yet. Each day is saved when you press New day.</p>'}
+    <hr>
+    <button class="danger" id="dc">Discharge</button>
+    <button class="del-link" id="del">Delete bed (added by mistake)</button>
+    <button class="ghost" data-act="close">Close</button>`);
+  renderRems(id);
+  wireTriage();
+
+  $('#save').onclick = () => {
+    const f = { room: $('#f-room').value.trim() || b.room, triage: pickedTriage(),
+      status: $('#f-status').value.trim(), highlight: $('#f-hl').value.trim() };
+    Object.assign(b, f);
+    render();
+    call('updateBed', id, f);
+    closeModal();
+  };
+  $('#chips').onclick = e => {
+    const n = e.target.closest('[data-n]')?.dataset.n;
+    if (n != null) $('#r-due').value = addDays(state.today, Number(n));
+  };
+  $('#r-add').onclick = () => {
+    const text = $('#r-text').value.trim(), due = $('#r-due').value;
+    if (!text || !due) return $('#r-text').focus();
+    state.reminders.push({ id: 'tmp' + Date.now(), bedId: id, room: b.room, text, due });
+    $('#r-text').value = '';
+    renderRems(id);
+    render();
+    call('addReminder', id, text, due);
+  };
+  $('#dc').onclick = () => openDischarge(id);
+  $('#del').onclick = () => openDelete(id, 1);
+}
+
+// Two separate warnings before a bed is deleted for good.
+function openDelete(id, step) {
+  const b = bed(id);
+  if (!b) return;
+  editing = null;
+  show(step === 1 ? `
+    <h2>Delete bed ${esc(b.room)}?</h2>
+    <p>Only for a bed added by mistake. It will <b>not</b> appear in Discharged — it goes to <b>Discharged → Deleted</b>, where you can restore it.</p>
+    <p class="muted">For a real discharge, use D/C instead.</p>
+    <button class="danger" id="next">Yes, continue</button>
+    <button class="ghost" data-act="close">Cancel</button>` : `
+    <h2>Are you sure?</h2>
+    <p>Bed <b>${esc(b.room)}</b> will be removed from your list.</p>
+    <button data-act="close">Cancel — keep bed</button>
+    <button class="danger armed" id="next" disabled>Delete ${esc(b.room)}</button>`);
+  // The final button wakes up after a moment, so a double tap can't get through both warnings.
+  if (step === 2) setTimeout(() => { if ($('#next')) $('#next').disabled = false; }, 800);
+  $('#next').onclick = () => {
+    if (step === 1) return openDelete(id, 2);
+    state.beds = state.beds.filter(x => x.id !== id);
+    state.reminders = state.reminders.filter(r => r.bedId !== id);
+    closeModal();
+    render();
+    call('deleteBed', id);
+    toast(`${b.room} deleted · restore it from Discharged → Deleted`);
+  };
+}
+
+// The same list shows real discharges, or (deleted = true) beds deleted by mistake.
+function openArchive(deleted) {
+  const title = deleted ? 'Deleted' : 'Discharged';
+  show(`<h2>${title}</h2><p class="muted">Loading…</p>`);
+  google.script.run
+    .withSuccessHandler(all => {
+      if ($('#modal').hidden) return;
+      archive = all;
+      const list = all.filter(a => a.deleted === !!deleted);
+      const nDeleted = all.filter(a => a.deleted).length;
+      let day = '';
+      const items = list.map(a => {
+        const head = a.discharged !== day ? `<p class="arch-day">${fmt(day = a.discharged)}</p>` : '';
+        const stay = a.admitted && a.discharged ? Math.round((parse(a.discharged) - parse(a.admitted)) / 864e5) + 1 : 0;
+        return head + `<div class="arch"><button class="undo" data-act="restore" data-i="${all.indexOf(a)}">↩ ${deleted ? 'Restore' : 'Undo'}</button><b>${esc(a.room)}</b>
+          <span class="tag t-${esc(a.triage)}">${esc(a.triage)}</span>
+          <span class="los">${fmt(a.admitted)} → ${fmt(a.discharged)}${stay ? ` · ${stay} day${stay > 1 ? 's' : ''}` : ''}</span>
+          ${a.status ? `<div>${esc(a.status)}</div>` : ''}
+          ${a.highlight ? `<div class="hl">⚠ ${esc(a.highlight)}</div>` : ''}</div>`;
+      }).join('');
+      show(`<h2>${title} <span class="los">· ${list.length}</span></h2>
+        ${deleted ? '<p class="muted">Beds deleted by mistake. Dates are when they were deleted.</p>' : ''}
+        ${items || `<p class="muted">${deleted ? 'No deleted beds.' : 'No discharges yet.'}</p>`}
+        ${deleted ? '<button data-act="archive">← Discharged</button>'
+          : nDeleted ? `<button data-act="deleted">🗑 Deleted beds (${nDeleted})</button>` : ''}
+        <button class="ghost" data-act="close">Close</button>`);
+    })
+    .withFailureHandler(e => toast(e.message))
+    .getArchive();
+}
+
+// Seen = all four checks done that day, or discharged that day.
+const seenOn = d => Object.values(cal[d] || {}).filter(x => x.done);
+const shiftMonth = (m, n) => { const d = parse(m + '-01'); d.setMonth(d.getMonth() + n); return iso(d).slice(0, 7); };
+
+// Month grid of patients seen per day, with this week's totals on top.
+function openCalendar(month) {
+  if (!cal) {
+    show('<h2>Calendar</h2><p class="muted">Loading…</p>');
+    google.script.run
+      .withSuccessHandler(c => { cal = c; if (!$('#modal').hidden) openCalendar(month); })
+      .withFailureHandler(e => toast(e.message))
+      .getCalendar();
+    return;
+  }
+  month = month || state.today.slice(0, 7);
+  const monday = d => addDays(d, -((parse(d).getDay() + 6) % 7));
+
+  const week = [...Array(7)].map((_, i) => addDays(monday(state.today), i)).filter(d => cal[d]);
+  const wSeen = week.reduce((n, d) => n + seenOn(d).length, 0);
+  const wDc = week.reduce((n, d) => n + Object.values(cal[d]).filter(x => x.dc).length, 0);
+
+  const cells = [];
+  for (let d = monday(month + '-01'); d.slice(0, 7) <= month || cells.length % 7; d = addDays(d, 1)) cells.push(d);
+  const days = cells.filter(d => d.slice(0, 7) === month);
+  const max = Math.max(1, ...days.map(d => seenOn(d).length));
+  const mSeen = days.reduce((n, d) => n + seenOn(d).length, 0);
+  const worked = days.filter(d => seenOn(d).length).length;
+
+  show(`
+    <h2>Calendar</h2>
+    <div class="week">This week: <b>${wSeen}</b> seen${week.length ? ` · ${(wSeen / week.length).toFixed(1)}/day` : ''} · ${wDc} discharged</div>
+    <div class="cal-nav">
+      <button data-act="cal" data-m="${shiftMonth(month, -1)}">◀</button>
+      <b>${parse(month + '-01').toLocaleDateString('en-US', { month: 'long', year: 'numeric' })}</b>
+      <button data-act="cal" data-m="${shiftMonth(month, 1)}">▶</button>
+    </div>
+    <div class="cal">${['M', 'T', 'W', 'T', 'F', 'S', 'S'].map(w => `<span class="wd">${w}</span>`).join('')}
+      ${cells.map(d => {
+        if (d.slice(0, 7) !== month) return '<span></span>';
+        const n = seenOn(d).length;
+        return `<button class="${n ? 'h' + Math.ceil(n / max * 3) : ''} ${d === state.today ? 'today' : ''}"
+          data-act="calday" data-d="${d}">${Number(d.slice(8))}<b>${cal[d] ? n : ''}</b></button>`;
+      }).join('')}
+    </div>
+    <p class="muted">${mSeen} seen in ${worked} day${worked === 1 ? '' : 's'}${worked ? ` · ${(mSeen / worked).toFixed(1)}/day` : ''}.
+      Seen = Pre, Note, Sign and Orders done, or discharged. A day is saved when you press New day.</p>
+    <button class="ghost" data-act="close">Close</button>`);
+}
+
+function openCalDay(d) {
+  const list = Object.values(cal[d] || {})
+    .sort((a, b) => b.done - a.done || a.room.localeCompare(b.room, undefined, { numeric: true }));
+  show(`
+    <h2>${fmt(d)} <span class="los">· ${seenOn(d).length} seen</span></h2>
+    ${list.map(x => `<div class="arch"><b>${esc(x.room)}</b>
+      ${x.dc ? '<span class="tag dcp">D/C</span>' : ''}
+      <span class="los">${x.done ? '✓ seen' : '✗ not finished'}</span></div>`).join('')
+      || '<p class="muted">Nothing saved for this day.</p>'}
+    <button class="ghost" data-act="cal" data-m="${d.slice(0, 7)}">Back</button>`);
+}
+
+// Undo a discharge done by mistake, or one whose summary turned out not to be done yet.
+function openRestore(a) {
+  const taken = state.beds.some(b => b.room === a.room);
+  if (a.deleted) show(`
+    <h2>Restore ${esc(a.room)}?</h2>
+    <p class="muted">Deleted ${fmt(a.discharged)}. It comes back with its notes, checks and history.</p>
+    ${taken ? `<p class="dcnote">⚠ Room ${esc(a.room)} already has a bed on your list.</p>` : ''}
+    <button class="primary" id="back-active">Restore to the list</button>
+    <button class="ghost" data-act="deleted">Back</button>`);
+  else show(`
+    <h2>Return ${esc(a.room)} to the list?</h2>
+    <p class="muted">Discharged ${fmt(a.discharged)}. It comes back with its notes, checks and history.</p>
+    ${taken ? `<p class="dcnote">⚠ Room ${esc(a.room)} already has a bed on your list.</p>` : ''}
+    <button class="primary" id="back-pending">Return — D/C summary still pending</button>
+    <button id="back-active">Return as active (no discharge)</button>
+    <button class="ghost" data-act="archive">Back</button>`);
+  const go = pending => {
+    closeModal();
+    toast(`${a.room} returned to the list`);
+    call('restoreBed', a.row, a.room, a.discharged, pending);
+  };
+  if ($('#back-pending')) $('#back-pending').onclick = () => go(true);
+  $('#back-active').onclick = () => go(false);
+}
+
+// Discharge only goes through once the discharge summary is confirmed done.
+function openDischarge(id) {
+  const b = bed(id);
+  if (!b) return;
+  editing = null;
+  show(`
+    <h2>Discharge ${esc(b.room)}</h2>
+    <p>Is the <b>discharge summary</b> done?</p>
+    <button class="danger armed" id="dc-yes">✓ Yes, summary done — discharge</button>
+    ${b.dcPending ? '' : '<button id="dc-no">Not yet — mark D/C pending</button>'}
+    ${b.dcPending ? '<button id="dc-undo">Cancel discharge (keep bed)</button>' : ''}
+    <button class="ghost" data-act="close">Close</button>`);
+  $('#dc-yes').onclick = () => {
+    state.beds = state.beds.filter(x => x.id !== id);
+    state.reminders = state.reminders.filter(r => r.bedId !== id);
+    closeModal();
+    render();
+    call('discharge', id);
+    toast(`${b.room} discharged · moved to Archive`);
+  };
+  const flag = value => () => {
+    b.dcPending = value;
+    closeModal();
+    render();
+    call('setDcPending', id, value);
+    if (value) toast(`${b.room} stays on your list until the summary is done`);
+  };
+  if ($('#dc-no')) $('#dc-no').onclick = flag(true);
+  if ($('#dc-undo')) $('#dc-undo').onclick = flag(false);
+}
+
+function renderRems(id) {
+  const list = $('#rem-list');
+  if (!list) return;
+  const rems = state.reminders.filter(r => r.bedId === id).sort((a, b) => a.due.localeCompare(b.due));
+  list.innerHTML = rems.length ? rems.map(r => `
+    <div class="due"><span><b>${fmt(r.due)}</b> · ${esc(r.text)}</span>
+    <button data-act="rdone" data-id="${r.id}">Done</button></div>`).join('')
+    : '<p class="muted">None yet.</p>';
+}
+
+function openNewDay() {
+  const fresh = state.day < state.today;
+  // Last look at anything unfinished before the checkboxes are wiped.
+  const open = state.beds.filter(b => !finished(b))
+    .sort((a, b) => a.room.localeCompare(b.room, undefined, { numeric: true }));
+  const left = open.length ? `<div class="left"><b>⚠ ${open.length} bed${open.length > 1 ? 's' : ''} not finished</b>
+    ${open.map(b => `<div><b>${esc(b.room)}</b> · ${[...missing(b), ...(b.dcPending ? ['D/C summary'] : [])].join(', ')}</div>`).join('')}</div>` : '';
+  show(`
+    <h2>${fresh ? 'Start ' + fmt(state.today) + '?' : "Reset today's checklists?"}</h2>
+    ${left}
+    <p class="muted">• ${state.beds.length} beds carry over<br>• Today's checks are saved to each bed's History<br>• Pre / Note / Sign / Orders reset<br>• Status, highlights and reminders are kept</p>
+    <button class="primary" id="go">${fresh ? 'Start new day' : 'Reset checklists'}</button>
+    <button class="ghost" data-act="close">Cancel</button>`);
+  $('#go').onclick = () => {
+    state.beds.forEach(b => { CHECKS.forEach(([k]) => b[k] = false); b.times = {}; });
+    state.day = state.today;
+    closeModal();
+    render();
+    call('newDay');
+  };
+}
+
+// ---------- Events ----------
+
+document.addEventListener('click', e => {
+  if (e.target.id === 'modal') return closeModal();
+  const el = e.target.closest('[data-act]');
+  if (!el) return;
+  const { act, id, k } = el.dataset;
+  if (act === 'toggle') {
+    const b = bed(id);
+    b[k] = !b[k];
+    b.times = b.times || {};
+    if (b[k]) b.times[k] = Date.now(); else delete b.times[k];
+    skipped.delete(id);
+    render();
+    call('setField', id, k, b[k]);
+  } else if (act === 'rdone') {
+    if (id.startsWith('tmp')) return toast('Still saving — try again in a second.');
+    state.reminders = state.reminders.filter(r => r.id !== id);
+    render();
+    renderRems(editing);
+    call('completeReminder', id);
+  } else if (act === 'edit') openEdit(id);
+  else if (act === 'dc') openDischarge(id);
+  else if (act === 'archive') openArchive();
+  else if (act === 'deleted') openArchive(true);
+  else if (act === 'calendar') { cal = null; openCalendar(); }
+  else if (act === 'cal') openCalendar(el.dataset.m);
+  else if (act === 'calday') openCalDay(el.dataset.d);
+  else if (act === 'restore') openRestore(archive[el.dataset.i]);
+  else if (act === 'filter') {
+    todoOnly = !todoOnly;
+    try { localStorage.setItem('todoOnly', todoOnly ? '1' : '0'); } catch (e) {}
+    render();
+  }
+  else if (act === 'add') openAdd();
+  else if (act === 'addp') openAddTodo(id);
+  else if (act === 'mode') {
+    nextMode = el.dataset.m;
+    try { localStorage.setItem('nextMode', nextMode); } catch (e) {}
+    render();
+  }
+  else if (act === 'skip') { skipped.add(id); render(); }
+  else if (act === 'goto') {
+    const r = document.querySelector(`.row[data-bed="${id}"]`);
+    if (r) {
+      r.scrollIntoView({ behavior: 'smooth', block: 'center' });
+      r.classList.add('flash');
+      setTimeout(() => r.classList.remove('flash'), 1600);
+    }
+  }
+  else if (act === 'newday') openNewDay();
+  else if (act === 'close') closeModal();
+});
+
+// Inline note: saves on Enter or when the field loses focus.
+document.addEventListener('keydown', e => {
+  if (e.key === 'Enter' && e.target.classList.contains('note')) e.target.blur();
+});
+document.addEventListener('focusout', e => {
+  if (!e.target.classList.contains('note')) return;
+  const b = bed(e.target.dataset.id);
+  const status = e.target.value.trim();
+  if (b && status !== b.status) {
+    b.status = status;
+    call('updateBed', b.id, { room: b.room, triage: b.triage, status, highlight: b.highlight });
+  }
+  setTimeout(() => { if (!typing()) render(); });
+});
+
+let toastTimer;
+function toast(msg) {
+  const t = $('#toast');
+  t.textContent = msg;
+  t.hidden = false;
+  clearTimeout(toastTimer);
+  toastTimer = setTimeout(() => t.hidden = true, 3000);
+}
+
+// Pick up changes made on the other device.
+document.addEventListener('visibilitychange', () => { if (!document.hidden) refresh(); });
+setInterval(() => { if (!document.hidden && $('#modal').hidden) refresh(); }, 60000);
+refresh();
+</script>
+</body>
+</html>
