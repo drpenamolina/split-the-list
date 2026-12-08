@@ -195,7 +195,8 @@
   hr { border: 0; border-top: 1px solid var(--line); width: 100%; margin: 4px 0; }
 
   #toast { position: fixed; left: 50%; bottom: 20px; transform: translateX(-50%); background: #333; color: #fff;
-    padding: 10px 16px; border-radius: 10px; font-size: 14px; z-index: 20; max-width: calc(100% - 32px); }
+    padding: 10px 16px; border-radius: 10px; font-size: 14px; z-index: 20; max-width: calc(100% - 32px);
+    pointer-events: none; }  /* text only: taps go through to the buttons under it */
   #toast[hidden] { display: none; }
 </style>
 </head>
@@ -890,15 +891,16 @@ function openDelete(id, step) {
     <h2>Delete bed ${esc(b.room)}?</h2>
     <p>Only for a bed added by mistake. It will <b>not</b> appear in Discharged — it goes to <b>Discharged → Deleted</b>, where you can restore it.</p>
     <p class="muted">For a real discharge, use D/C instead.</p>
-    <button class="danger" id="next">Yes, continue</button>
+    <button class="danger" id="del-go">Yes, continue</button>
     <button class="ghost" data-act="close">Cancel</button>` : `
     <h2>Are you sure?</h2>
     <p>Bed <b>${esc(b.room)}</b> will be removed from your list.</p>
     <button data-act="close">Cancel — keep bed</button>
-    <button class="danger armed" id="next" disabled>Delete ${esc(b.room)}</button>`);
+    <button class="danger armed" id="del-go" disabled>Delete ${esc(b.room)}</button>`);
   // The final button wakes up after a moment, so a double tap can't get through both warnings.
-  if (step === 2) setTimeout(() => { if ($('#next')) $('#next').disabled = false; }, 800);
-  $('#next').onclick = () => {
+  // "del-go", not "next": the ▶ Next panel already uses id="next", so $('#next') found the panel.
+  if (step === 2) setTimeout(() => { if ($('#del-go')) $('#del-go').disabled = false; }, 800);
+  $('#del-go').onclick = () => {
     if (step === 1) return openDelete(id, 2);
     state.beds = state.beds.filter(x => x.id !== id);
     state.reminders = state.reminders.filter(r => r.bedId !== id);
