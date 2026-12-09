@@ -303,6 +303,7 @@ body.compact .card .name{white-space:normal;overflow-wrap:anywhere;line-height:1
 .rp-td{display:flex;align-items:flex-end;height:15px}
 .rp-td .rp-bx{margin:0 4px 1px 0}
 .rp-ln2{flex:1;border-bottom:1px solid #ccc}
+.rp-tdf .rp-ln2{color:#111;font-size:7.5pt;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;min-width:0}
 /* landscape: 3 patients per sheet, columns Demographics | PMHx | Dx | Labs | Images | Pending */
 .rp-page.rp-w{height:7.75in}
 .rp-wrow{flex:1 1 0;display:grid;grid-template-rows:minmax(0,1fr);overflow:hidden;grid-template-columns:1.45fr 1.05fr 1.15fr 2.75fr 1.3fr 1.5fr;border:1.4px solid #111;border-bottom:none;break-inside:avoid;min-height:0}
@@ -707,6 +708,8 @@ var AI_PROMPT=[
 "(1) ",
 "Imaging:",
 "- ",
+"To-do:",
+"- ",
 "",
 "Rules:",
 "- Use only what is in the chart text. Never guess. If something is not there, write —",
@@ -715,13 +718,15 @@ var AI_PROMPT=[
 "- PMH: one line, comma-separated, most relevant first, MAX 6 items, 1-3 words each. Example: HFrEF 25%, CKD3b, T2DM (insulin), AFib (apixaban), HTN",
 "- Meds: ONLY ACTIVE inpatient medications as of the most recent date in the text. NOT active = discontinued, D/C, stopped, completed, expired, on hold, or only in an older note or the home med list. If notes disagree, trust the most recent active orders/MAR. If you cannot confirm a med is active, leave it out. Include only meds that treat Dx 1-4, plus anticoagulation and high-risk meds (drips, pressors, steroids, insulin, opioids). Skip vitamins, bowel regimen and unused PRNs. Max 6, ONE per line. Start each with the number of the Dx it treats in round brackets, or (-) if it treats none of them. Never use square brackets. Mark NEW, ↑ or ↓ if started or changed in the last 24h. Format: (Dx#) drug dose route freq, MAX 5 words after the number. Examples: (1) Furosemide 80 IV BID ↑ | (2) Ceftriaxone 1g IV q24 D3 | (-) Apixaban 5 PO BID",
 "- Imaging: max 3 most recent relevant studies, newest first, ONE per line. Format: MODALITY M/D: impression, MAX 8 words. Example: CXR 11/16: improving bilat effusions",
+"- To-do: the 2 most important things still PENDING from the plan of the most recent (or most important) progress note: results to follow up (cultures, path, imaging), consult recs, labs to repeat, procedures, dispo steps (PT/OT, CM, placement). Leave out anything the chart already shows as done or resulted. Max 2, ONE per line, MAX 6 words each. Examples: F/u BCx 12/7 | GI recs re: EGD | Repeat BMP AM",
 "- Room and Acct exactly as written in the chart (Acct looks like VR0001234567).",
 "",
 "Chart text:",
 ""].join("\n");
 var AI_LBL={name:/^(name|patient|pt)$/i,room:/^(room|bed|rm)$/i,acct:/^(acct|acct no|account|account no|account number)$/i,
   dx:/^(dx|diagnos[ie]s|main dx|top dx|problems?|active problems|assessment)$/i,pmh:/^(pmh|pmhx|past medical history|hx|history)$/i,
-  meds:/^(meds|medications|important meds|key meds)$/i,img:/^(imaging|images|radiology)$/i};
+  meds:/^(meds|medications|important meds|key meds)$/i,img:/^(imaging|images|radiology)$/i,
+  todo:/^(to-?\s?dos?|pending|pendientes?|follow[- ]?ups?|f\/u)$/i};
 var AI_NONE=/^[—–\-\s]*$|^(none|n\/a|not (documented|available|in (the )?(chart|text))|no imaging)\.?$/i;
 // What a copy from Copilot's formatted answer can look like: "### PT" shows as a title and
 // comes back as "PT", "1." numbers vanish, "[4]" is read as math ("4]Midodrine10mg\[4]…" with
@@ -766,11 +771,11 @@ function splitItems(arr,re,lead){
   return out;
 }
 function aiBlock(t){
-  var o={name:"",room:"",acct:"",dx:[],pmh:[],meds:[],img:[]},cur=null,since=/^\s*Since:\s*(\d{1,2}\/\d{1,2})\s*\(([a-z,]*)\)/im.exec(t);
+  var o={name:"",room:"",acct:"",dx:[],pmh:[],meds:[],img:[],todo:[]},cur=null,since=/^\s*Since:\s*(\d{1,2}\/\d{1,2})\s*\(([a-z,]*)\)/im.exec(t);
   t.split("\n").forEach(function(raw){
     var ln=dropGlued(raw.trim()).replace(/^(?:[-•*·](?![\])])|\d{1,2}[.)](?=\s))\s*/,"").trim();
     if(!ln) return;
-    var m=/^([A-Za-z][A-Za-z .\/]{0,28}?)\s*(?:\([^)]*\))?\s*:\s*(.*)$/.exec(ln),k=null;
+    var m=/^([A-Za-z][A-Za-z .\/-]{0,28}?)\s*(?:\([^)]*\))?\s*:\s*(.*)$/.exec(ln),k=null;
     if(m) for(var key in AI_LBL) if(AI_LBL[key].test(m[1].trim())) k=key;
     if(k){
       var v=m[2].trim();cur=k;
@@ -785,13 +790,14 @@ function aiBlock(t){
   // meds print as "[4] drug": accept (4), [4], 4] and (-) / [-]
   o.meds=splitItems(o.meds,SPLIT_MED).map(function(x){return x.replace(/^[\[(]?\s*(\d{1,2}|-)\s*[\])]\s*/,"[$1] ");});
   o.img=splitItems(o.img,SPLIT_IMG);
+  o.todo=splitItems(o.todo,/\s+\|\s+/).slice(0,2);
   o.pmh=o.pmh.join(", ");o.dx=o.dx.slice(0,4);o.meds=o.meds.slice(0,8);o.img=o.img.slice(0,4);
   if(since){o._since=since[1];o._sinceKeys=since[2].split(",").filter(Boolean);}
   return o;
 }
 // -> [{name, room, acct, dx:[], pmh:"", meds:[], img:[]}]
 function parseSummary(text){
-  return blocks(tidyPaste(text)).map(aiBlock).filter(function(b){return b.dx.length||b.pmh||b.meds.length||b.img.length;});
+  return blocks(tidyPaste(text)).map(aiBlock).filter(function(b){return b.dx.length||b.pmh||b.meds.length||b.img.length||b.todo.length;});
 }
 function lastName(n){return clean(n).toUpperCase().split(",")[0].replace(/[^A-Z]/g,"");}
 // Account first, then room, then a last name that only one patient on the list has.
@@ -813,8 +819,10 @@ function matchSummary(list,blocks){
 var AI_KEYS=["dx","pmh","meds","img"];
 function aiHas(ai,k){return !!ai&&(k==="pmh"?!!ai.pmh:!!(ai[k]&&ai[k].length));}
 function aiMerge(cur,b,fromFile,date){
-  var o={dx:[],pmh:"",meds:[],img:[],old:{},from:""};
-  if(cur){AI_KEYS.forEach(function(k){o[k]=cur[k];});o.old=Object.assign({},cur.old||{});o.from=cur.from||"";}
+  var o={dx:[],pmh:"",meds:[],img:[],todo:[],old:{},from:""};
+  if(cur){AI_KEYS.forEach(function(k){o[k]=cur[k];});o.todo=cur.todo||[];o.old=Object.assign({},cur.old||{});o.from=cur.from||"";}
+  // To-dos go stale fast: they come only from a fresh paste and are never saved to the .txt.
+  if(!fromFile&&b.todo&&b.todo.length) o.todo=b.todo;
   AI_KEYS.forEach(function(k){
     if(!aiHas(b,k)) return;
     if(fromFile){
@@ -873,8 +881,8 @@ function summaryDialog(opts){
     d.innerHTML='<h3>🤖 AI summaries · Dx · PMH · Meds · Imaging</h3>'+
       '<ol><li><b>Copy prompt</b>, paste it in your hospital Copilot / Claude, then paste the patient\'s chart text under it (H&amp;P, last progress note, imaging reads, MAR).</li>'+
       '<li>Paste the answers here: one patient or all of them at once (each starts with <code>### PT</code>).</li>'+
-      '<li><b>Apply</b>. It fills the Dx, PMH, Meds and Imaging spaces on the rounds sheets. Kept only until you close this page.</li>'+
-      '<li>To reuse them tomorrow: <b>💾 Save .txt</b> before closing. Tomorrow, <b>📂 Load saved</b> fills only what is still empty (marked ↺ on the sheets); a new paste always replaces it.</li></ol>'+
+      '<li><b>Apply</b>. It fills the Dx, PMH, Meds and Imaging spaces on the rounds sheets, plus up to 2 pending items from the last note at the top of TO-DO. Kept only until you close this page.</li>'+
+      '<li>To reuse them tomorrow: <b>💾 Save .txt</b> before closing. Tomorrow, <b>📂 Load saved</b> fills only what is still empty (marked ↺ on the sheets); a new paste always replaces it. To-dos are not saved: they come only from today\'s paste.</li></ol>'+
       '<div class="rp-arow"><button type="button" data-a="copy">📋 Copy prompt</button><span class="rp-acp" style="font-size:12px;color:#555"></span></div>'+
       '<textarea placeholder="### PT&#10;Name: DOE, JOHN&#10;Room: 226-B&#10;Acct: VR0000000101&#10;Dx:&#10;1. ...&#10;PMH: ...&#10;Meds:&#10;(1) ...&#10;Imaging:&#10;- ..."></textarea>'+
       '<div class="rp-amsg"></div>'+
@@ -936,6 +944,12 @@ function fallbackCopy(s){
 /* ---------------- printed cards ---------------- */
 function rep(n,s){var o="";for(var i=0;i<n;i++)o+=s;return o;}
 var LN='<div class="rp-ln"></div>',TD='<div class="rp-td"><span class="rp-bx"></span><span class="rp-ln2"></span></div>';
+// TO-DO lines: the AI's pending items (from the last note) first, then blank lines to write on.
+function todos(p,n){
+  var t=(p&&p.ai&&p.ai.todo)||[],o="";
+  t.slice(0,2).forEach(function(x){o+='<div class="rp-td rp-tdf"><span class="rp-bx"></span><span class="rp-ln2">'+esc(x)+'</span></div>';});
+  return o+rep(n-Math.min(t.length,2),TD);
+}
 var CHK='<span class="rp-chk"><span class="rp-bx"></span>Seen <span class="rp-bx"></span>Note</span>';
 function hdr(p,front,pos){
   var ps=pos?'<span class="rp-pos"'+(front?'':' style="margin-left:auto"')+'>'+pos+'</span>':'';
@@ -955,7 +969,7 @@ function front(p,i){
   var pmh=ai.pmh?'<div class="rp-ai rp-c2" style="height:2.5em;margin-bottom:5px">'+esc(ai.pmh)+'</div>':rep(2,LN);
   return '<section class="rp-card'+(pos?' rp-p'+pos:'')+'">'+hdr(p,true,pos)+'<div class="rp-dx">Dx: '+(p?esc(p.dx):'')+'</div><div class="rp-cols rp-f">'+
     '<div><div class="rp-s"><b>S:</b> <span class="rp-bx"></span>BM <span class="rp-bx"></span>Urine &nbsp;Pain ___ &nbsp;O₂ _______</div><div class="rp-lbl">PMH'+oldMark(p&&p.ai,"pmh")+'</div>'+pmh+'<div class="rp-lbl">PROBLEMS'+oldMark(p&&p.ai,"dx")+'</div>'+pl+'</div>'+
-    '<div><div class="rp-lbl">TO-DO</div>'+rep(9,TD)+'</div>'+
+    '<div><div class="rp-lbl">TO-DO</div>'+todos(p,9)+'</div>'+
     '<div><div class="rp-lbl">MEDS'+oldMark(p&&p.ai,"meds")+'</div>'+fill(ai.meds,Math.max(5,ai.meds.length),"rp-ln")+'<div class="rp-kv">DVT: ______________</div><div class="rp-kv">GI: ________________</div><div class="rp-kv">Dispo: _____________</div></div>'+
     '</div></section>';
 }
@@ -1005,7 +1019,7 @@ function wideRow(p){
     if(ai.img.length) imgCol='<div class="rp-wtxt rp-grow">'+ai.img.map(function(x,i){return '<div class="rp-c2" style="margin-bottom:2px">'+(i?'':oldMark(ai,"img"))+esc(x)+'</div>';}).join("")+'</div>';
   }
   return '<div class="rp-wrow"><div class="rp-wdem">'+dem+'</div><div>'+pmhCol+'</div><div class="rp-wdx">'+dxCol+WKV+'</div>'+
-    '<div class="rp-wlab">'+lab+'</div><div>'+imgCol+'</div><div>'+rep(7,TD)+'</div></div>';
+    '<div class="rp-wlab">'+lab+'</div><div>'+imgCol+'</div><div>'+todos(p,7)+'</div></div>';
 }
 var WIDE_HEAD='<div class="rp-wh"><div>Demographics</div><div>PMHx</div><div>Dx</div><div>Labs</div><div>Images</div><div>Pending</div></div>';
 function pageCss(landscape){
@@ -1641,7 +1655,7 @@ function cardHtml(p){
         <button class="tag d ${p.tags.d?"on":""}" data-tag="d" title="Possible discharge">D</button>
         <button class="tag c ${p.tags.c?"on":""}" data-tag="c" title="Complex / sick">C</button>
         ${p.pc?`<span class="pcb" title="Meditech labs/vitals loaded — printed on the back of the rounds card">${ic("flask")}</span>`:""}
-        ${p.ai?`<span class="pcb" title="AI summary loaded: ${esc([p.ai.dx.length+" Dx", p.ai.pmh?"PMH":"", p.ai.meds.length+" meds", p.ai.img.length+" imaging"].filter(Boolean).join(", "))}">${ic("sparkles")}</span>`:""}
+        ${p.ai?`<span class="pcb" title="AI summary loaded: ${esc([p.ai.dx.length+" Dx", p.ai.pmh?"PMH":"", p.ai.meds.length+" meds", p.ai.img.length+" imaging", (p.ai.todo||[]).length?p.ai.todo.length+" to-do":""].filter(Boolean).join(", "))}">${ic("sparkles")}</span>`:""}
       </div>
       <div class="assign" data-owner="${p.owner}">${assignHtml(p.owner)}</div>
       ${p.unit?`<div class="unit">${esc(p.unit)}</div>`:""}
