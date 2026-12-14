@@ -108,6 +108,9 @@
   .chk.dc { color: var(--red); border-color: var(--red); }
   .chk.dc.pending { background: var(--med-bg); border-color: var(--med); color: var(--med); }
   .tag.dcp { background: var(--med-bg); color: var(--med); }
+  .tag.dcx { background: var(--red-bg); color: var(--red); }
+  .tag.so { background: var(--on-bg); color: var(--on); }
+  #modeSel button { padding: 6px 10px; font-size: 13px; }
   .card.dc-pending .room { text-decoration: line-through; text-decoration-color: var(--med); }
   .dcnote { color: var(--med); font-weight: 600; font-size: 14px; }
   .arch-day { font-size: 13px; text-transform: uppercase; letter-spacing: .04em; color: var(--muted); margin: 8px 0 0; }
@@ -204,10 +207,14 @@
 <div class="wrap">
   <header>
     <h1 id="date">My Beds</h1>
+    <div class="mode" id="modeSel" title="Floor: D/C + discharge summary · Consult: Sign off + sign-off note">
+      <button data-act="setmode" data-m="floor">Floor</button><button data-act="setmode" data-m="consult">Consult</button>
+    </div>
     <div id="progress"><div class="pbar"><i id="pfill"></i></div><span id="summary">Loading…</span></div>
     <button id="filter" data-act="filter">To do only</button>
+    <button data-act="copynotes" title="Copy bed numbers and notes">📋 Copy notes</button>
     <button data-act="calendar">Calendar</button>
-    <button data-act="archive">Discharged</button>
+    <button data-act="archive">Archive</button>
     <button data-act="newday">New day</button>
     <a class="btn" href="./" target="_blank" rel="noopener">👥 Split patients</a>
     <a class="btn" href="clean.html" target="_blank" rel="noopener" title="Clean list" aria-label="Clean list">📝</a>
@@ -240,13 +247,15 @@
   var TABS = {
     Active:    ['ID', 'Room', 'Admitted', 'Prechart', 'Note', 'Sign', 'Orders', 'Triage', 'Status', 'Highlight', 'D/C pending', 'Times'],
     Reminders: ['ID', 'Bed ID', 'Room', 'Reminder', 'Due', 'Done'],
-    Archive:   ['Room', 'Admitted', 'Discharged', 'Triage', 'Status', 'Highlight', 'Bed ID', 'Checks', 'Deleted'],
+    Archive:   ['Room', 'Admitted', 'Discharged', 'Triage', 'Status', 'Highlight', 'Bed ID', 'Checks', 'Deleted', 'Type'],
     History:   ['Date', 'Bed ID', 'Room', 'Prechart', 'Note', 'Sign', 'Orders'],
   };
   var HISTORY_DAYS = 7, PACE_DAYS = 7, PACE_GAP_MIN = 45, TIMES_COL = 12;
   var BED_KEYS = ['id', 'room', 'admitted', 'prechart', 'note', 'sign', 'orders', 'triage', 'status', 'highlight', 'dcPending', 'times'];
   var CHECK_KEYS = ['prechart', 'note', 'sign', 'orders'];
   var TRIAGE = ['OK', 'Medium', 'Red'];
+  var TYPES = ['Discharged', 'Signed off'];
+  var MODES = ['floor', 'consult'];
 
   // ---------- storage ----------
   function blank() { return { v: 1, Active: [], Reminders: [], Archive: [], History: [], props: {} }; }
@@ -306,7 +315,8 @@
       .filter(function (r) { return r[5] !== true; })
       .map(function (r) { return { id: String(r[0]), bedId: String(r[1]), room: String(r[2]), text: r[3], due: str_(r[4]) }; });
     var day = db.props.day || today_();
-    return { today: today_(), day: day, beds: beds, reminders: reminders, history: history_(beds), pace: paceDays_() };
+    var mode = MODES.indexOf(db.props.mode) >= 0 ? db.props.mode : 'floor';
+    return { today: today_(), day: day, mode: mode, beds: beds, reminders: reminders, history: history_(beds), pace: paceDays_() };
   }
   function history_(beds) {
     var ids = {}; beds.forEach(function (b) { ids[b.id] = 1; });
@@ -376,12 +386,18 @@
       set_('Active', findRow_('Active', id), BED_KEYS.indexOf('dcPending') + 1, value === true);
     });
   }
-  function discharge(id) { return withLock_(function () { archive_(id, false); }); }
-  function archive_(id, deleted) {
+  function setMode(mode) {
+    if (MODES.indexOf(mode) < 0) throw new Error('Unknown mode: ' + mode);
+    return withLock_(function () { db.props.mode = mode; });
+  }
+  function discharge(id, type) {
+    return withLock_(function () { archive_(id, false, TYPES.indexOf(type) >= 0 ? type : 'Discharged'); });
+  }
+  function archive_(id, deleted, type) {
     var row = findRow_('Active', id);
     var r = db.Active[row - 2];
     var checks = CHECK_KEYS.filter(function (k, i) { return r[3 + i] === true; }).join(',');
-    append_('Archive', [String(r[1]), str_(r[2]), today_(), r[7], r[8], r[9], String(r[0]), checks, deleted]);
+    append_('Archive', [String(r[1]), str_(r[2]), today_(), r[7], r[8], r[9], String(r[0]), checks, deleted, deleted ? '' : type]);
     deleteRow_('Active', row);
     dropReminders_(id);
   }
@@ -404,7 +420,7 @@
       return {
         room: String(r[0]), admitted: str_(r[1]), discharged: str_(r[2]),
         triage: String(r[3] || 'OK'), status: String(r[4] || ''), highlight: String(r[5] || ''),
-        deleted: r[8] === true, row: r.row,
+        deleted: r[8] === true, type: TYPES.indexOf(r[9]) >= 0 ? r[9] : 'Discharged', row: r.row,
       };
     }).reverse();
   }
@@ -415,14 +431,14 @@
     var add = function (date, id, room, done, dc) {
       var day = out[date] = out[date] || {};
       var prev = day[id] || {};
-      day[id] = { room: room, done: done || prev.done === true, dc: dc || prev.dc === true };
+      day[id] = { room: room, done: done || prev.done === true, dc: dc || prev.dc || false };
     };
     var allDone = function (r) { return CHECK_KEYS.every(function (k, i) { return r[3 + i] === true; }); };
     rows_('History').forEach(function (r) {
       if (!deleted[String(r[1])]) add(str_(r[0]), String(r[1]), String(r[2]), allDone(r), false);
     });
     archive.filter(function (r) { return r[8] !== true; })
-      .forEach(function (r) { add(str_(r[2]), String(r[6] || 'row' + r.row), String(r[0]), true, true); });
+      .forEach(function (r) { add(str_(r[2]), String(r[6] || 'row' + r.row), String(r[0]), true, TYPES.indexOf(r[9]) >= 0 ? r[9] : 'Discharged'); });
     var day = db.props.day || today_();
     rows_('Active').forEach(function (r) { add(day, String(r[0]), String(r[1]), allDone(r), false); });
     return out;
@@ -468,7 +484,7 @@
   }
 
   var API = { getState: getState, addBed: addBed, setField: setField, updateBed: updateBed, setDcPending: setDcPending,
-    discharge: discharge, restoreBed: restoreBed, deleteBed: deleteBed, getArchive: getArchive, getCalendar: getCalendar,
+    discharge: discharge, setMode: setMode, restoreBed: restoreBed, deleteBed: deleteBed, getArchive: getArchive, getCalendar: getCalendar,
     newDay: newDay, addReminder: addReminder, completeReminder: completeReminder };
 
   // google.script.run.withSuccessHandler(ok).withFailureHandler(fail).fn(args): answered a moment
@@ -544,6 +560,13 @@
 <script>
 const CHECKS = [['prechart', 'Pre'], ['note', 'Note'], ['sign', 'Sign'], ['orders', 'Ord']];
 const RANK = { Red: 0, Medium: 1, OK: 2 };
+// Floor mode discharges beds; Consult mode (rotations) signs off. Same data, different words.
+const MODES = {
+  floor:   { btn: 'D/C', verb: 'Discharge', type: 'Discharged', paper: 'discharge summary', step: 'D/C summary', short: 'D/C', pend: 'D/C pending' },
+  consult: { btn: 'Sign off', verb: 'Sign off', type: 'Signed off', paper: 'sign-off note', step: 'Sign-off note', short: 'S/O', pend: 'sign-off note pending' },
+};
+const L = () => MODES[state?.mode === 'consult' ? 'consult' : 'floor'];
+const byType = t => t === 'Signed off' ? MODES.consult : MODES.floor;
 let state = null, pending = 0, editing = null, archive = [], cal = null;
 // "To do only" is remembered per device; storage can be blocked, so it falls back to off.
 let todoOnly = false;
@@ -563,7 +586,7 @@ const fmt = s => s ? parse(s).toLocaleDateString('en-US', { weekday: 'short', mo
 const los = b => b.admitted ? Math.round((parse(state.today) - parse(b.admitted)) / 864e5) + 1 : 1;
 const done = b => CHECKS.every(([k]) => b[k]);
 const missing = b => CHECKS.filter(([k]) => !b[k]).map(([, label]) => label);
-// A bed with a pending discharge summary still counts as work left.
+// A bed with a pending discharge summary (or sign-off note) still counts as work left.
 const finished = b => done(b) && !b.dcPending;
 const pastDays = b => state.history?.[b.id] || [];
 const dayName = d => d === state.day ? 'Earlier today' : d === addDays(state.day, -1) ? 'Yesterday' : fmt(d);
@@ -627,6 +650,7 @@ function render() {
   renderPace(beds);
 
   $('#filter').classList.toggle('on', todoOnly);
+  document.querySelectorAll('#modeSel button').forEach(x => x.classList.toggle('on', x.dataset.m === state.mode));
   const shown = todoOnly ? beds.filter(b => !finished(b)) : beds;
   $('#beds').className = shown.length ? 'list' : '';
   $('#beds').innerHTML = shown.length ? shown.map(row).join('')
@@ -654,7 +678,7 @@ function nextTask(beds) {
     const b = cur || todo[0];
     if (b) return { b, k: CHECKS.find(([k]) => !b[k])[0] };
   }
-  return { b: open[0], k: 'dc' };   // only discharge summaries left
+  return { b: open[0], k: 'dc' };   // only discharge summaries / sign-off notes left
 }
 
 function renderNext(beds) {
@@ -667,7 +691,7 @@ function renderNext(beds) {
   box.innerHTML = `<div class="ph"><h2>▶ Next</h2>${mode}</div>` + (!n
     ? '<p class="muted">🎉 Everything is done.</p>'
     : `<div class="nt"><span class="room">${esc(n.b.room)}</span><span class="tag t-${n.b.triage}">${n.b.triage}</span>
-        <span class="step">${n.k === 'dc' ? 'D/C summary' : STEP[n.k]}</span></div>
+        <span class="step">${n.k === 'dc' ? L().step : STEP[n.k]}</span></div>
       <div class="nbtn">
         ${n.k === 'dc' ? '' : `<button class="primary" data-act="toggle" data-id="${n.b.id}" data-k="${n.k}">✓ ${STEP[n.k]} done</button>`}
         <button data-act="goto" data-id="${n.b.id}">Go to bed</button>
@@ -763,12 +787,12 @@ function row(b) {
     </div>
     ${CHECKS.map(([k, label]) =>
       `<button class="chk ${b[k] ? 'on' : ''}" data-act="toggle" data-id="${b.id}" data-k="${k}">${b[k] ? '✓ ' : ''}${label}</button>`).join('')}
-    <button class="chk dc ${b.dcPending ? 'pending' : ''}" data-act="dc" data-id="${b.id}">${b.dcPending ? '⏳ D/C' : 'D/C'}</button>
+    <button class="chk dc ${b.dcPending ? 'pending' : ''}" data-act="dc" data-id="${b.id}">${b.dcPending ? '⏳ ' + L().short : L().btn}</button>
     <input class="note" data-id="${b.id}" value="${esc(b.status)}" placeholder="Write a note…" enterkeyhint="done">
     <button class="addp" data-act="addp" data-id="${b.id}" title="Add a to-do for today">＋</button>
     <div class="extra">${[
       ...todayFor(b).map(r => `<span class="pend">📌 ${esc(r.text)}</span>`),
-      b.dcPending ? '<span class="dcnote">⏳ Discharge summary pending</span>' : '',
+      b.dcPending ? `<span class="dcnote">⏳ ${L().step} pending</span>` : '',
       missed.length ? `<span class="missed">↩ ${dayName(prev.date)} missed: ${missed.join(', ')}</span>` : '',
       b.highlight ? `<span class="hl">⚠ ${esc(b.highlight)}</span>` : '',
       ...upcoming.map(r => `<span class="rem">🔔 ${fmt(r.due)} · ${esc(r.text)}</span>`),
@@ -851,7 +875,7 @@ function openEdit(id) {
       `<span class="${h[k] ? 'y' : 'n'}">${h[k] ? '✓' : '✗'} ${label}</span>`).join('')}</div>`).join('')
       || '<p class="muted">Nothing saved yet. Each day is saved when you press New day.</p>'}
     <hr>
-    <button class="danger" id="dc">Discharge</button>
+    <button class="danger" id="dc">${L().verb}</button>
     <button class="del-link" id="del">Delete bed (added by mistake)</button>
     <button class="ghost" data-act="close">Close</button>`);
   renderRems(id);
@@ -889,8 +913,8 @@ function openDelete(id, step) {
   editing = null;
   show(step === 1 ? `
     <h2>Delete bed ${esc(b.room)}?</h2>
-    <p>Only for a bed added by mistake. It will <b>not</b> appear in Discharged — it goes to <b>Discharged → Deleted</b>, where you can restore it.</p>
-    <p class="muted">For a real discharge, use D/C instead.</p>
+    <p>Only for a bed added by mistake. It will <b>not</b> count as ${L().type.toLowerCase()} — it goes to <b>Archive → Deleted</b>, where you can restore it.</p>
+    <p class="muted">For a real ${L().verb.toLowerCase()}, use ${L().btn} instead.</p>
     <button class="danger" id="del-go">Yes, continue</button>
     <button class="ghost" data-act="close">Cancel</button>` : `
     <h2>Are you sure?</h2>
@@ -907,13 +931,13 @@ function openDelete(id, step) {
     closeModal();
     render();
     call('deleteBed', id);
-    toast(`${b.room} deleted · restore it from Discharged → Deleted`);
+    toast(`${b.room} deleted · restore it from Archive → Deleted`);
   };
 }
 
 // The same list shows real discharges, or (deleted = true) beds deleted by mistake.
 function openArchive(deleted) {
-  const title = deleted ? 'Deleted' : 'Discharged';
+  const title = deleted ? 'Deleted' : 'Archive';
   show(`<h2>${title}</h2><p class="muted">Loading…</p>`);
   google.script.run
     .withSuccessHandler(all => {
@@ -926,15 +950,18 @@ function openArchive(deleted) {
         const head = a.discharged !== day ? `<p class="arch-day">${fmt(day = a.discharged)}</p>` : '';
         const stay = a.admitted && a.discharged ? Math.round((parse(a.discharged) - parse(a.admitted)) / 864e5) + 1 : 0;
         return head + `<div class="arch"><button class="undo" data-act="restore" data-i="${all.indexOf(a)}">↩ ${deleted ? 'Restore' : 'Undo'}</button><b>${esc(a.room)}</b>
+          ${deleted ? '' : `<span class="tag ${a.type === 'Signed off' ? 'so' : 'dcx'}">${a.type}</span>`}
           <span class="tag t-${esc(a.triage)}">${esc(a.triage)}</span>
           <span class="los">${fmt(a.admitted)} → ${fmt(a.discharged)}${stay ? ` · ${stay} day${stay > 1 ? 's' : ''}` : ''}</span>
           ${a.status ? `<div>${esc(a.status)}</div>` : ''}
           ${a.highlight ? `<div class="hl">⚠ ${esc(a.highlight)}</div>` : ''}</div>`;
       }).join('');
+      const nSo = list.filter(a => a.type === 'Signed off').length;
       show(`<h2>${title} <span class="los">· ${list.length}</span></h2>
-        ${deleted ? '<p class="muted">Beds deleted by mistake. Dates are when they were deleted.</p>' : ''}
-        ${items || `<p class="muted">${deleted ? 'No deleted beds.' : 'No discharges yet.'}</p>`}
-        ${deleted ? '<button data-act="archive">← Discharged</button>'
+        ${deleted ? '<p class="muted">Beds deleted by mistake. Dates are when they were deleted.</p>'
+          : list.length ? `<p class="muted">${list.length - nSo} discharged · ${nSo} signed off</p>` : ''}
+        ${items || `<p class="muted">${deleted ? 'No deleted beds.' : 'Nothing here yet.'}</p>`}
+        ${deleted ? '<button data-act="archive">← Archive</button>'
           : nDeleted ? `<button data-act="deleted">🗑 Deleted beds (${nDeleted})</button>` : ''}
         <button class="ghost" data-act="close">Close</button>`);
     })
@@ -942,7 +969,7 @@ function openArchive(deleted) {
     .getArchive();
 }
 
-// Seen = all four checks done that day, or discharged that day.
+// Seen = all four checks done that day, or discharged / signed off that day.
 const seenOn = d => Object.values(cal[d] || {}).filter(x => x.done);
 const shiftMonth = (m, n) => { const d = parse(m + '-01'); d.setMonth(d.getMonth() + n); return iso(d).slice(0, 7); };
 
@@ -961,7 +988,8 @@ function openCalendar(month) {
 
   const week = [...Array(7)].map((_, i) => addDays(monday(state.today), i)).filter(d => cal[d]);
   const wSeen = week.reduce((n, d) => n + seenOn(d).length, 0);
-  const wDc = week.reduce((n, d) => n + Object.values(cal[d]).filter(x => x.dc).length, 0);
+  const wOut = t => week.reduce((n, d) => n + Object.values(cal[d]).filter(x => x.dc && (x.dc === 'Signed off') === (t === 'so')).length, 0);
+  const wDc = wOut('dc'), wSo = wOut('so');
 
   const cells = [];
   for (let d = monday(month + '-01'); d.slice(0, 7) <= month || cells.length % 7; d = addDays(d, 1)) cells.push(d);
@@ -972,7 +1000,7 @@ function openCalendar(month) {
 
   show(`
     <h2>Calendar</h2>
-    <div class="week">This week: <b>${wSeen}</b> seen${week.length ? ` · ${(wSeen / week.length).toFixed(1)}/day` : ''} · ${wDc} discharged</div>
+    <div class="week">This week: <b>${wSeen}</b> seen${week.length ? ` · ${(wSeen / week.length).toFixed(1)}/day` : ''} · ${wDc} discharged${wSo ? ` · ${wSo} signed off` : ''}</div>
     <div class="cal-nav">
       <button data-act="cal" data-m="${shiftMonth(month, -1)}">◀</button>
       <b>${parse(month + '-01').toLocaleDateString('en-US', { month: 'long', year: 'numeric' })}</b>
@@ -987,7 +1015,7 @@ function openCalendar(month) {
       }).join('')}
     </div>
     <p class="muted">${mSeen} seen in ${worked} day${worked === 1 ? '' : 's'}${worked ? ` · ${(mSeen / worked).toFixed(1)}/day` : ''}.
-      Seen = Pre, Note, Sign and Orders done, or discharged. A day is saved when you press New day.</p>
+      Seen = Pre, Note, Sign and Orders done, or discharged / signed off. A day is saved when you press New day.</p>
     <button class="ghost" data-act="close">Close</button>`);
 }
 
@@ -997,14 +1025,15 @@ function openCalDay(d) {
   show(`
     <h2>${fmt(d)} <span class="los">· ${seenOn(d).length} seen</span></h2>
     ${list.map(x => `<div class="arch"><b>${esc(x.room)}</b>
-      ${x.dc ? '<span class="tag dcp">D/C</span>' : ''}
+      ${x.dc ? `<span class="tag dcp">${byType(x.dc).short}</span>` : ''}
       <span class="los">${x.done ? '✓ seen' : '✗ not finished'}</span></div>`).join('')
       || '<p class="muted">Nothing saved for this day.</p>'}
     <button class="ghost" data-act="cal" data-m="${d.slice(0, 7)}">Back</button>`);
 }
 
-// Undo a discharge done by mistake, or one whose summary turned out not to be done yet.
+// Undo a discharge / sign-off done by mistake, or one whose summary or note turned out not to be done yet.
 function openRestore(a) {
+  const m = byType(a.type);
   const taken = state.beds.some(b => b.room === a.room);
   if (a.deleted) show(`
     <h2>Restore ${esc(a.room)}?</h2>
@@ -1014,10 +1043,10 @@ function openRestore(a) {
     <button class="ghost" data-act="deleted">Back</button>`);
   else show(`
     <h2>Return ${esc(a.room)} to the list?</h2>
-    <p class="muted">Discharged ${fmt(a.discharged)}. It comes back with its notes, checks and history.</p>
+    <p class="muted">${m.type} ${fmt(a.discharged)}. It comes back with its notes, checks and history.</p>
     ${taken ? `<p class="dcnote">⚠ Room ${esc(a.room)} already has a bed on your list.</p>` : ''}
-    <button class="primary" id="back-pending">Return — D/C summary still pending</button>
-    <button id="back-active">Return as active (no discharge)</button>
+    <button class="primary" id="back-pending">Return — ${m.paper} still pending</button>
+    <button id="back-active">Return as active (no ${m.verb.toLowerCase()})</button>
     <button class="ghost" data-act="archive">Back</button>`);
   const go = pending => {
     closeModal();
@@ -1028,32 +1057,33 @@ function openRestore(a) {
   $('#back-active').onclick = () => go(false);
 }
 
-// Discharge only goes through once the discharge summary is confirmed done.
+// Discharge / sign off only goes through once the summary / sign-off note is confirmed done.
 function openDischarge(id) {
   const b = bed(id);
   if (!b) return;
+  const m = L();
   editing = null;
   show(`
-    <h2>Discharge ${esc(b.room)}</h2>
-    <p>Is the <b>discharge summary</b> done?</p>
-    <button class="danger armed" id="dc-yes">✓ Yes, summary done — discharge</button>
-    ${b.dcPending ? '' : '<button id="dc-no">Not yet — mark D/C pending</button>'}
-    ${b.dcPending ? '<button id="dc-undo">Cancel discharge (keep bed)</button>' : ''}
+    <h2>${m.verb} ${esc(b.room)}</h2>
+    <p>Is the <b>${m.paper}</b> done?</p>
+    <button class="danger armed" id="dc-yes">✓ Yes, ${m.paper} done — ${m.verb.toLowerCase()}</button>
+    ${b.dcPending ? '' : `<button id="dc-no">Not yet — mark ${m.pend}</button>`}
+    ${b.dcPending ? `<button id="dc-undo">Cancel ${m.verb.toLowerCase()} (keep bed)</button>` : ''}
     <button class="ghost" data-act="close">Close</button>`);
   $('#dc-yes').onclick = () => {
     state.beds = state.beds.filter(x => x.id !== id);
     state.reminders = state.reminders.filter(r => r.bedId !== id);
     closeModal();
     render();
-    call('discharge', id);
-    toast(`${b.room} discharged · moved to Archive`);
+    call('discharge', id, m.type);
+    toast(`${b.room} ${m.type.toLowerCase()} · moved to Archive`);
   };
   const flag = value => () => {
     b.dcPending = value;
     closeModal();
     render();
     call('setDcPending', id, value);
-    if (value) toast(`${b.room} stays on your list until the summary is done`);
+    if (value) toast(`${b.room} stays on your list until the ${m.paper} is done`);
   };
   if ($('#dc-no')) $('#dc-no').onclick = flag(true);
   if ($('#dc-undo')) $('#dc-undo').onclick = flag(false);
@@ -1075,7 +1105,7 @@ function openNewDay() {
   const open = state.beds.filter(b => !finished(b))
     .sort((a, b) => a.room.localeCompare(b.room, undefined, { numeric: true }));
   const left = open.length ? `<div class="left"><b>⚠ ${open.length} bed${open.length > 1 ? 's' : ''} not finished</b>
-    ${open.map(b => `<div><b>${esc(b.room)}</b> · ${[...missing(b), ...(b.dcPending ? ['D/C summary'] : [])].join(', ')}</div>`).join('')}</div>` : '';
+    ${open.map(b => `<div><b>${esc(b.room)}</b> · ${[...missing(b), ...(b.dcPending ? [L().step] : [])].join(', ')}</div>`).join('')}</div>` : '';
   show(`
     <h2>${fresh ? 'Start ' + fmt(state.today) + '?' : "Reset today's checklists?"}</h2>
     ${left}
@@ -1125,6 +1155,14 @@ document.addEventListener('click', e => {
     try { localStorage.setItem('todoOnly', todoOnly ? '1' : '0'); } catch (e) {}
     render();
   }
+  else if (act === 'copynotes') copyNotes();
+  else if (act === 'setmode') {
+    if (el.dataset.m === state.mode) return;
+    state.mode = el.dataset.m;
+    render();
+    call('setMode', state.mode);
+    toast(state.mode === 'consult' ? 'Consult mode · D/C is now Sign off' : 'Floor mode · back to D/C');
+  }
   else if (act === 'add') openAdd();
   else if (act === 'addp') openAddTodo(id);
   else if (act === 'mode') {
@@ -1159,6 +1197,38 @@ document.addEventListener('focusout', e => {
   }
   setTimeout(() => { if (!typing()) render(); });
 });
+
+// One line per bed, in list order: "room — note". Uses what's typed in the
+// note box right now, even if it isn't saved yet.
+function notesText() {
+  return [...state.beds].sort((a, b) =>
+    RANK[a.triage] - RANK[b.triage] || a.room.localeCompare(b.room, undefined, { numeric: true }))
+    .map(b => {
+      const box = document.querySelector(`.note[data-id="${b.id}"]`);
+      const note = (box ? box.value : b.status || '').trim();
+      return note ? `${b.room} — ${note}` : b.room;
+    }).join('\n');
+}
+
+function copyNotes() {
+  if (!state || !state.beds.length) return toast('No beds to copy');
+  const text = notesText();
+  const fallback = () => {
+    const t = document.createElement('textarea');
+    t.value = text;
+    t.setAttribute('readonly', '');
+    t.style.cssText = 'position:fixed;top:0;left:0;opacity:0';
+    document.body.appendChild(t);
+    t.select();
+    let ok = false;
+    try { ok = document.execCommand('copy'); } catch (e) {}
+    t.remove();
+    toast(ok ? 'Copied' : 'Could not copy');
+  };
+  if (navigator.clipboard && navigator.clipboard.writeText) {
+    navigator.clipboard.writeText(text).then(() => toast('Copied'), fallback);
+  } else fallback();
+}
 
 let toastTimer;
 function toast(msg) {

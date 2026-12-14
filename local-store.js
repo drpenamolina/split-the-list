@@ -8,13 +8,15 @@
   var TABS = {
     Active:    ['ID', 'Room', 'Admitted', 'Prechart', 'Note', 'Sign', 'Orders', 'Triage', 'Status', 'Highlight', 'D/C pending', 'Times'],
     Reminders: ['ID', 'Bed ID', 'Room', 'Reminder', 'Due', 'Done'],
-    Archive:   ['Room', 'Admitted', 'Discharged', 'Triage', 'Status', 'Highlight', 'Bed ID', 'Checks', 'Deleted'],
+    Archive:   ['Room', 'Admitted', 'Discharged', 'Triage', 'Status', 'Highlight', 'Bed ID', 'Checks', 'Deleted', 'Type'],
     History:   ['Date', 'Bed ID', 'Room', 'Prechart', 'Note', 'Sign', 'Orders'],
   };
   var HISTORY_DAYS = 7, PACE_DAYS = 7, PACE_GAP_MIN = 45, TIMES_COL = 12;
   var BED_KEYS = ['id', 'room', 'admitted', 'prechart', 'note', 'sign', 'orders', 'triage', 'status', 'highlight', 'dcPending', 'times'];
   var CHECK_KEYS = ['prechart', 'note', 'sign', 'orders'];
   var TRIAGE = ['OK', 'Medium', 'Red'];
+  var TYPES = ['Discharged', 'Signed off'];
+  var MODES = ['floor', 'consult'];
 
   // ---------- storage ----------
   function blank() { return { v: 1, Active: [], Reminders: [], Archive: [], History: [], props: {} }; }
@@ -74,7 +76,8 @@
       .filter(function (r) { return r[5] !== true; })
       .map(function (r) { return { id: String(r[0]), bedId: String(r[1]), room: String(r[2]), text: r[3], due: str_(r[4]) }; });
     var day = db.props.day || today_();
-    return { today: today_(), day: day, beds: beds, reminders: reminders, history: history_(beds), pace: paceDays_() };
+    var mode = MODES.indexOf(db.props.mode) >= 0 ? db.props.mode : 'floor';
+    return { today: today_(), day: day, mode: mode, beds: beds, reminders: reminders, history: history_(beds), pace: paceDays_() };
   }
   function history_(beds) {
     var ids = {}; beds.forEach(function (b) { ids[b.id] = 1; });
@@ -144,12 +147,18 @@
       set_('Active', findRow_('Active', id), BED_KEYS.indexOf('dcPending') + 1, value === true);
     });
   }
-  function discharge(id) { return withLock_(function () { archive_(id, false); }); }
-  function archive_(id, deleted) {
+  function setMode(mode) {
+    if (MODES.indexOf(mode) < 0) throw new Error('Unknown mode: ' + mode);
+    return withLock_(function () { db.props.mode = mode; });
+  }
+  function discharge(id, type) {
+    return withLock_(function () { archive_(id, false, TYPES.indexOf(type) >= 0 ? type : 'Discharged'); });
+  }
+  function archive_(id, deleted, type) {
     var row = findRow_('Active', id);
     var r = db.Active[row - 2];
     var checks = CHECK_KEYS.filter(function (k, i) { return r[3 + i] === true; }).join(',');
-    append_('Archive', [String(r[1]), str_(r[2]), today_(), r[7], r[8], r[9], String(r[0]), checks, deleted]);
+    append_('Archive', [String(r[1]), str_(r[2]), today_(), r[7], r[8], r[9], String(r[0]), checks, deleted, deleted ? '' : type]);
     deleteRow_('Active', row);
     dropReminders_(id);
   }
@@ -172,7 +181,7 @@
       return {
         room: String(r[0]), admitted: str_(r[1]), discharged: str_(r[2]),
         triage: String(r[3] || 'OK'), status: String(r[4] || ''), highlight: String(r[5] || ''),
-        deleted: r[8] === true, row: r.row,
+        deleted: r[8] === true, type: TYPES.indexOf(r[9]) >= 0 ? r[9] : 'Discharged', row: r.row,
       };
     }).reverse();
   }
@@ -183,14 +192,14 @@
     var add = function (date, id, room, done, dc) {
       var day = out[date] = out[date] || {};
       var prev = day[id] || {};
-      day[id] = { room: room, done: done || prev.done === true, dc: dc || prev.dc === true };
+      day[id] = { room: room, done: done || prev.done === true, dc: dc || prev.dc || false };
     };
     var allDone = function (r) { return CHECK_KEYS.every(function (k, i) { return r[3 + i] === true; }); };
     rows_('History').forEach(function (r) {
       if (!deleted[String(r[1])]) add(str_(r[0]), String(r[1]), String(r[2]), allDone(r), false);
     });
     archive.filter(function (r) { return r[8] !== true; })
-      .forEach(function (r) { add(str_(r[2]), String(r[6] || 'row' + r.row), String(r[0]), true, true); });
+      .forEach(function (r) { add(str_(r[2]), String(r[6] || 'row' + r.row), String(r[0]), true, TYPES.indexOf(r[9]) >= 0 ? r[9] : 'Discharged'); });
     var day = db.props.day || today_();
     rows_('Active').forEach(function (r) { add(day, String(r[0]), String(r[1]), allDone(r), false); });
     return out;
@@ -236,7 +245,7 @@
   }
 
   var API = { getState: getState, addBed: addBed, setField: setField, updateBed: updateBed, setDcPending: setDcPending,
-    discharge: discharge, restoreBed: restoreBed, deleteBed: deleteBed, getArchive: getArchive, getCalendar: getCalendar,
+    discharge: discharge, setMode: setMode, restoreBed: restoreBed, deleteBed: deleteBed, getArchive: getArchive, getCalendar: getCalendar,
     newDay: newDay, addReminder: addReminder, completeReminder: completeReminder };
 
   // google.script.run.withSuccessHandler(ok).withFailureHandler(fail).fn(args): answered a moment
