@@ -298,6 +298,7 @@ body.compact .card .name{white-space:normal;overflow-wrap:anywhere;line-height:1
 .rp-fb .rp-fv{fill:#111;stroke:none;font:10px Arial,Helvetica,sans-serif;text-anchor:middle}
 .rp-fb .rp-fv.rp-ab{font-weight:bold}
 .rp-src{font-size:6.5pt;color:#555}
+.rp-io{font-size:7.5pt;line-height:1.25;display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:2;overflow:hidden}
 .rp-ol{font-size:7.5pt;line-height:1.25;margin-top:2px;max-height:3.9em;overflow:hidden}
 .rp-kv{font-size:8pt;margin-top:4px}
 .rp-td{display:flex;align-items:flex-end;height:15px}
@@ -513,7 +514,7 @@ function pdfRowsXY(file){
       var rows=[];
       tc.items.forEach(function(it){
         if(!it.str||!it.str.trim()) return;
-        var a={x:it.transform[4],y:it.transform[5],s:clean(it.str)},r=null;
+        var a={x:it.transform[4],y:it.transform[5],w:it.width||0,s:clean(it.str)},r=null;
         for(var j=0;j<rows.length;j++) if(Math.abs(rows[j].y-a.y)<=2.5){r=rows[j];break;}
         if(r) r.cells.push(a); else rows.push({y:a.y,cells:[a]});
       });
@@ -579,8 +580,95 @@ function parseDaily(rows){
   });
   return pc;
 }
+/* Meditech "24 Hours Data" printed from the I&O tab: one column per day, each ending at 07:00
+   ("Dec 14 07:00" = 07:00 the day before -> 07:00 Dec 14), newest first. Rows Total Intake /
+   Total Output / Fluid Balance, then I: … and O: … details. Blank cells are blank, so each number
+   goes to the column whose 07:00 header is closest to its center. */
+// -> {acct, room, run, vit:[], labs:{}, poc:[], io:{hours, in, out, net, uop, uf, kg}} or null
+function parseIO(rows){
+  var txt=rows.map(function(r){return r.text;}).join("\n");
+  if(!/Total Intake/i.test(txt)||!/Fluid Balance/i.test(txt)||!/Acct No/i.test(txt)) return null;
+  var pc={acct:"",room:"",run:null,vit:[],tUnit:"F",labs:{},poc:[],io:null},m;
+  if((m=/Acct No:\s*([A-Z]{1,4}\d{6,})/i.exec(txt))) pc.acct=m[1];
+  if((m=/\b[A-Z]{1,4}\.([A-Z]{0,6}\d{1,4}[A-Z]?|[A-Z]{2,6})\/([A-Z0-9]{1,3})\b/.exec(txt))) pc.room=m[1]+"-"+m[2];
+  if((m=/RUN DATE:\s*(\d{1,2})\/(\d{1,2})\/(\d{2})/.exec(txt))){
+    var tm=/RUN TIME:\s*(\d{2})(\d{2})/.exec(txt);
+    pc.run=new Date(2000+ +m[3],+m[1]-1,+m[2],tm?+tm[1]:0,tm?+tm[2]:0);
+  }
+  var kg=null;
+  if((m=/(\d+(?:\.\d+)?)\s*lb\b/i.exec(txt))) kg=+m[1]*0.4536;
+  else if((m=/(\d+(?:\.\d+)?)\s*kg\b(?!\s*\/)/i.exec(txt))) kg=+m[1];
+  // column headers: the row of 07:00 times gives the centers; the row above gives the dates
+  var ti=-1;rows.forEach(function(r,i){if(ti<0&&r.cells.filter(function(c){return /^\d{2}:\d{2}$/.test(c.s);}).length>=2) ti=i;});
+  if(ti<1) return null;
+  var cols=rows[ti].cells.filter(function(c){return /^\d{2}:\d{2}$/.test(c.s);}).map(function(c){return {c:c.x+c.w/2,hm:c.s,v:{}};});
+  var ds=[],re=/([A-Z][a-z]{2})\s+(\d{1,2})/g,dm,yr=pc.run?pc.run.getFullYear():new Date().getFullYear();
+  while((dm=re.exec(rows[ti-1].text))) ds.push(dm);
+  cols.forEach(function(col,i){
+    var d=ds[i],h=col.hm.split(":");
+    if(!d) return;
+    col.end=new Date(yr,MON[d[1]]||0,+d[2],+h[0],+h[1]);
+    if(pc.run&&col.end.getTime()>pc.run.getTime()+3*864e5) col.end.setFullYear(yr-1);
+  });
+  var first=cols[0].c-(cols.length>1?(cols[1].c-cols[0].c)/2:30);
+  var KEY={in:/^Total Intake$/i,out:/^Total Output$/i,net:/^Fluid Balance$/i,uop:/^O: ?Urine$/i,hd:/^O: ?Hemodialysis$/i,crrt:/^O: ?CRRT/i};
+  rows.slice(ti+1).forEach(function(r){
+    var lbl=clean(r.cells.filter(function(c){return c.x+c.w<first;}).map(function(c){return c.s;}).join(" ")),k=null;
+    for(var key in KEY) if(KEY[key].test(lbl)) k=key;
+    if(!k) return;
+    r.cells.forEach(function(c){
+      if(c.x+c.w<first||!/^-?\d+(?:\.\d+)?$/.test(c.s)) return;
+      var mid=c.x+c.w/2,best=null;
+      cols.forEach(function(col){if(!best||Math.abs(col.c-mid)<Math.abs(best.c-mid)) best=col;});
+      best.v[k]=(best.v[k]||0)+ +c.s;
+    });
+  });
+  // newest column, unless it has run for under 3 h (printed just after 07:00): then the full day before
+  var pick=null;
+  cols.forEach(function(col,i){
+    if(pick||!col.end) return;
+    var hrs=pc.run?Math.min(24,(pc.run.getTime()-(col.end.getTime()-864e5))/36e5):24;
+    if(hrs<=0) return;
+    if(hrs<3&&cols[i+1]) return;
+    pick={col:col,hrs:hrs};
+  });
+  if(!pick) return null;
+  var v=pick.col.v,inn=v.in||0,out=v.out||0;
+  pc.io={hours:Math.max(1,Math.round(pick.hrs)),end:pick.col.end.getTime(),in:inn,out:out,
+    net:v.net!=null?v.net:inn-out,uop:v.uop!=null?v.uop:null,uf:(v.hd||0)+(v.crrt||0),kg:kg};
+  return pc;
+}
 function readPrechart(file){
-  return pdfRowsXY(file).then(function(rows){var pc=parseDaily(rows);if(pc) pc.file=file.name;return pc;});
+  return pdfRowsXY(file).then(function(rows){var pc=parseDaily(rows)||parseIO(rows);if(pc) pc.file=file.name;return pc;});
+}
+// A labs PDF and an I/O PDF of the same patient become one summary.
+function hasLabs(pc){return !!pc&&(pc.vit.length>0||Object.keys(pc.labs).length>0||pc.poc.length>0);}
+function mergePc(old,nw){
+  if(!old) return nw;if(!nw) return old;
+  var base=hasLabs(nw)||!hasLabs(old)?nw:old,o=Object.assign({},base);
+  o.io=nw.io||old.io||null;
+  if(nw.io&&!hasLabs(nw)&&hasLabs(old)) o.file=old.file;
+  return o;
+}
+// Several PDFs read at once: the ones with the same account (or room) are joined first.
+function mergePcs(pcs){
+  var out=[];
+  pcs.forEach(function(pc){
+    var same=null;
+    out.forEach(function(x,i){if(same==null&&(pc.acct&&x.acct?pc.acct===x.acct:sameRoom(pc.room,x.room))) same=i;});
+    if(same==null) out.push(pc); else out[same]=mergePc(out[same],pc);
+  });
+  return out;
+}
+// One line above the labs, net first so it is never the part cut off:
+// "I/O 23h: Net −200 · In 200 · Out 400 · UOP 400 (0.2 mL/kg/h)"
+function ioLine(pc){
+  var io=pc&&pc.io;if(!io) return "";
+  var n=function(x){x=Math.round(x);return (x<0?"−":"")+Math.abs(x);};
+  var uop=io.uop==null?"UOP —":"UOP "+n(io.uop)+(io.kg&&io.hours?" ("+(io.uop/io.kg/io.hours).toFixed(1)+" mL/kg/h)":"");
+  var net=(io.net>0?"+":"")+n(io.net);
+  return '<div class="rp-io"><b>I/O</b> '+io.hours+'h: '+(Math.abs(io.net)>1000?'<b>Net '+net+'</b>':'Net '+net)+
+    ' · In '+n(io.in)+' · Out '+n(io.out)+' · '+uop+(io.uf?' · UF '+n(io.uf):'')+'</div>';
 }
 function sameRoom(a,b){
   var k=function(r){return String(r||"").toUpperCase().replace(/^[A-Z]{1,4}\./,"").replace(/[\s.\/]+/g,"-").replace(/-0*(\w+)$/,"-$1");};
@@ -992,10 +1080,11 @@ function back(p,i){
     var lt=labTime(pc),today=new Date();today.setHours(0,0,0,0);
     var stale=pc.run&&pc.run.getTime()<today.getTime()?' <b>⚠ PDF from '+md(pc.run)+'</b>':'';
     var ol=otherLabs(pc);
-    left='<div class="rp-vs"><b>VS</b> '+(vitalsHtml(pc)||'BP ______ HR ____ RR ____ SpO₂ ____ T ____')+'</div>'+
+    var io=ioLine(pc);   // the I/O line takes the place of one blank line, so the box keeps its size
+    left='<div class="rp-vs"><b>VS</b> '+(vitalsHtml(pc)||'BP ______ HR ____ RR ____ SpO₂ ____ T ____')+'</div>'+io+
       '<div class="rp-fbs"><div><div class="rp-lbl">CBC</div>'+cbcSvg(pc)+'</div><div><div class="rp-lbl">BMP</div>'+bmpSvg(pc)+'</div></div>'+
       '<div class="rp-src">Meditech'+(lt?' · labs '+md(lt)+' '+hm(lt):'')+stale+'</div>'+
-      (ol?'<div class="rp-ol">'+ol+'</div>'+LN:'<div class="rp-kv">Other labs:</div>'+rep(2,LN));
+      (ol?'<div class="rp-ol">'+ol+'</div>'+(io?'':LN):'<div class="rp-kv">Other labs:</div>'+rep(io?1:2,LN));
   }else{
     left='<div class="rp-vs">BP ______ HR ____ RR ____ SpO₂ ____ T ____</div><div class="rp-fbs"><div><div class="rp-lbl">CBC</div>'+cbcSvg(null)+'</div><div><div class="rp-lbl">BMP</div>'+bmpSvg(null)+'</div></div><div class="rp-kv">Other labs (Mg, Phos, trop, BNP…):</div>'+rep(3,LN);
   }
@@ -1018,8 +1107,8 @@ function wideRow(p){
   if(pc){
     var lt=labTime(pc),today=new Date();today.setHours(0,0,0,0);
     var stale=pc.run&&pc.run.getTime()<today.getTime()?' <b>⚠ PDF from '+md(pc.run)+'</b>':'';
-    var ol=otherLabs(pc,260);
-    lab='<div class="rp-vs"><b>VS</b> '+(vitalsHtml(pc)||'BP ____ HR ___ RR ___ SpO₂ ___ T ___')+'</div>'+
+    var io=ioLine(pc),ol=otherLabs(pc,io?210:260);
+    lab='<div class="rp-vs"><b>VS</b> '+(vitalsHtml(pc)||'BP ____ HR ___ RR ___ SpO₂ ___ T ___')+'</div>'+io+
       '<div class="rp-fbs">'+cbcSvg(pc)+bmpSvg(pc)+'</div>'+(ol?'<div class="rp-ol">'+ol+'</div>':'')+
       '<div class="rp-src">Meditech'+(lt?' · labs '+md(lt)+' '+hm(lt):'')+stale+'</div>';
   }else{
@@ -1166,7 +1255,7 @@ function changesLine(c){
 }
 
 return {compareLists:compareLists,changesLine:changesLine,pdfLines:pdfLines,parseCensus:parseCensus,isPdf:isPdf,build:build,print:print,
-  readPrechart:readPrechart,parseSummary:parseSummary,matchSummary:matchSummary,summaryDialog:summaryDialog,AI_PROMPT:AI_PROMPT,reportTime:reportTime,losAdmit:losAdmit,losLabel:losLabel,parseDaily:parseDaily,matchPrechart:matchPrechart,sameRoom:sameRoom,vitalsHtml:vitalsHtml,otherLabs:otherLabs};
+  readPrechart:readPrechart,mergePcs:mergePcs,mergePc:mergePc,parseSummary:parseSummary,matchSummary:matchSummary,summaryDialog:summaryDialog,AI_PROMPT:AI_PROMPT,reportTime:reportTime,losAdmit:losAdmit,losLabel:losLabel,parseDaily:parseDaily,matchPrechart:matchPrechart,sameRoom:sameRoom,vitalsHtml:vitalsHtml,otherLabs:otherLabs};
 })();
 </script>
 
@@ -2021,8 +2110,9 @@ async function loadPrechart(files){
     try{ const pc=await Rounds.readPrechart(f); pc ? pcs.push(pc) : other.push(f.name); }
     catch(err){ other.push(f.name); }
   }
-  const {hits, unmatched} = Rounds.matchPrechart(patients.map(p=>({acct:p.info?.acct||"", room:p.bed})), pcs);
-  hits.forEach(([i,pc])=>{ patients[i].pc = pc; });
+  // labs and I/O PDFs of one patient are joined, and join what that patient already had
+  const {hits, unmatched} = Rounds.matchPrechart(patients.map(p=>({acct:p.info?.acct||"", room:p.bed})), Rounds.mergePcs(pcs));
+  hits.forEach(([i,pc])=>{ patients[i].pc = Rounds.mergePc(patients[i].pc, pc); });
   render();
   const missing = patients.filter(p=>!p.pc).length;
   let msg = `Labs/vitals loaded for ${hits.length} patient${hits.length===1?"":"s"}.`;
