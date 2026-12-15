@@ -10,7 +10,9 @@
     Reminders: ['ID', 'Bed ID', 'Room', 'Reminder', 'Due', 'Done'],
     Archive:   ['Room', 'Admitted', 'Discharged', 'Triage', 'Status', 'Highlight', 'Bed ID', 'Checks', 'Deleted', 'Type'],
     History:   ['Date', 'Bed ID', 'Room', 'Prechart', 'Note', 'Sign', 'Orders'],
+    Timers:    ['Date', 'Timer', 'Start', 'End', 'Minutes', 'Paused min', 'Patients', 'Laps'],
   };
+  var TIMER_KEYS = { prechart: 'Prechart', note: 'Notes' }, TIMER_DAYS = 30;
   var HISTORY_DAYS = 7, PACE_DAYS = 7, PACE_GAP_MIN = 45, TIMES_COL = 12;
   var BED_KEYS = ['id', 'room', 'admitted', 'prechart', 'note', 'sign', 'orders', 'triage', 'status', 'highlight', 'dcPending', 'times'];
   var CHECK_KEYS = ['prechart', 'note', 'sign', 'orders'];
@@ -19,8 +21,10 @@
   var MODES = ['floor', 'consult'];
 
   // ---------- storage ----------
-  function blank() { return { v: 1, Active: [], Reminders: [], Archive: [], History: [], props: {} }; }
+  function blank() { return { v: 1, Active: [], Reminders: [], Archive: [], History: [], Timers: [], props: {} }; }
+  // Saves and backups from before the Timers tab get an empty one.
   function valid(db) {
+    if (db && typeof db === 'object' && !db.Timers) db.Timers = [];
     return db && typeof db === 'object' && Object.keys(TABS).every(function (k) { return Array.isArray(db[k]); });
   }
   function load() {
@@ -77,7 +81,8 @@
       .map(function (r) { return { id: String(r[0]), bedId: String(r[1]), room: String(r[2]), text: r[3], due: str_(r[4]) }; });
     var day = db.props.day || today_();
     var mode = MODES.indexOf(db.props.mode) >= 0 ? db.props.mode : 'floor';
-    return { today: today_(), day: day, mode: mode, beds: beds, reminders: reminders, history: history_(beds), pace: paceDays_() };
+    return { today: today_(), day: day, mode: mode, beds: beds, reminders: reminders, history: history_(beds), pace: paceDays_(),
+      timers: { run: timers_(), log: timerLog_(), now: Date.now() } };
   }
   function history_(beds) {
     var ids = {}; beds.forEach(function (b) { ids[b.id] = 1; });
@@ -113,7 +118,79 @@
       var t = times_(cell_('Active', row, TIMES_COL));
       if (value === true) t[key] = Date.now(); else delete t[key];
       set_('Active', row, TIMES_COL, JSON.stringify(t));
+      var all = timers_(), col = BED_KEYS.indexOf(key);
+      if (value === true && all[key] && db.Active.every(function (r) { return r[col] === true; })) {
+        finishTimer_(all, key, Date.now());
+        saveTimers_(all);
+      }
     });
+  }
+
+  // ---------- timers (same as Code.gs) ----------
+  function timers_() {
+    try { var t = JSON.parse(db.props.timers || '{}'); return t && typeof t === 'object' ? t : {}; } catch (e) { return {}; }
+  }
+  function saveTimers_(all) { db.props.timers = JSON.stringify(all); }
+  function timerOn_(t) { return !t.pauses.length || t.pauses[t.pauses.length - 1][1] != null; }
+  function activeMs_(t, a, b) {
+    var ms = b - a;
+    t.pauses.forEach(function (pq) {
+      var x = Math.max(pq[0], a), y = Math.min(pq[1] == null ? b : pq[1], b);
+      if (y > x) ms -= y - x;
+    });
+    return Math.max(0, ms);
+  }
+  function timerLaps_(key, t, end) {
+    var col = BED_KEYS.indexOf(key), marks = [];
+    db.Active.forEach(function (r) {
+      var m = Number(times_(r[TIMES_COL - 1])[key]);
+      if (r[col] === true && m >= t.start && m <= end) marks.push({ room: String(r[1]), t: m });
+    });
+    marks.sort(function (a, b) { return a.t - b.t; });
+    var prev = t.start;
+    return marks.map(function (m) { var s = Math.round(activeMs_(t, prev, m.t) / 1000); prev = m.t; return [m.room, s]; });
+  }
+  function ymd_(ms) {
+    var d = new Date(ms);
+    return d.getFullYear() + '-' + ('0' + (d.getMonth() + 1)).slice(-2) + '-' + ('0' + d.getDate()).slice(-2);
+  }
+  function hm_(ms) { var d = new Date(ms); return ('0' + d.getHours()).slice(-2) + ':' + ('0' + d.getMinutes()).slice(-2); }
+  function finishTimer_(all, key, end) {
+    var t = all[key];
+    if (!t) return;
+    delete all[key];
+    var laps = timerLaps_(key, t, end);
+    if (!laps.length) return;
+    var act = activeMs_(t, t.start, end);
+    append_('Timers', [ymd_(t.start), TIMER_KEYS[key], hm_(t.start), hm_(end),
+      Math.round(act / 6000) / 10, Math.round((end - t.start - act) / 6000) / 10, laps.length, JSON.stringify(laps)]);
+  }
+  function timerLog_() {
+    var from = ymd_(Date.now() - TIMER_DAYS * 864e5), keyOf = { Prechart: 'prechart', Notes: 'note' };
+    return db.Timers.map(function (r) {
+      var laps = []; try { laps = JSON.parse(r[7] || '[]'); } catch (e) {}
+      return { date: str_(r[0]), key: keyOf[r[1]] || 'prechart', min: Number(r[4]) || 0, pts: Number(r[6]) || 0, laps: laps };
+    }).filter(function (x) { return x.date >= from && x.pts > 0; });
+  }
+  function timerStart(key) {
+    if (!TIMER_KEYS[key]) throw new Error('Unknown timer: ' + key);
+    return withLock_(function () {
+      var all = timers_(), now = Date.now();
+      Object.keys(all).forEach(function (k) { if (k !== key && timerOn_(all[k])) all[k].pauses.push([now, null]); });
+      if (!all[key]) all[key] = { start: now, pauses: [] };
+      else if (!timerOn_(all[key])) all[key].pauses[all[key].pauses.length - 1][1] = now;
+      saveTimers_(all);
+    });
+  }
+  function timerPause(key) {
+    return withLock_(function () {
+      var all = timers_();
+      if (all[key] && timerOn_(all[key])) all[key].pauses.push([Date.now(), null]);
+      saveTimers_(all);
+    });
+  }
+  function timerStop(key) {
+    return withLock_(function () { var all = timers_(); finishTimer_(all, key, Date.now()); saveTimers_(all); });
   }
   function times_(v) {
     try { var t = JSON.parse(v || '{}'); return t && typeof t === 'object' ? t : {}; } catch (e) { return {}; }
@@ -216,6 +293,15 @@
       });
       // History is only read for the last few days (checks) and the calendar: keep about a year.
       if (db.History.length > 20000) db.History = db.History.slice(-20000);
+      var all = timers_();
+      Object.keys(all).forEach(function (k) {
+        var t = all[k];
+        if (ymd_(t.start) === today_()) return;
+        var last = Math.max.apply(null, [0].concat(db.Active.map(function (r) { return Number(times_(r[TIMES_COL - 1])[k]) || 0; })
+          .filter(function (m) { return m >= t.start; })));
+        if (last) finishTimer_(all, k, last); else delete all[k];
+      });
+      saveTimers_(all);
       var marks = [];
       db.Active.forEach(function (r) {
         var t = times_(r[TIMES_COL - 1]);
@@ -246,7 +332,8 @@
 
   var API = { getState: getState, addBed: addBed, setField: setField, updateBed: updateBed, setDcPending: setDcPending,
     discharge: discharge, setMode: setMode, restoreBed: restoreBed, deleteBed: deleteBed, getArchive: getArchive, getCalendar: getCalendar,
-    newDay: newDay, addReminder: addReminder, completeReminder: completeReminder };
+    newDay: newDay, addReminder: addReminder, completeReminder: completeReminder,
+    timerStart: timerStart, timerPause: timerPause, timerStop: timerStop };
 
   // google.script.run.withSuccessHandler(ok).withFailureHandler(fail).fn(args): answered a moment
   // later, like the real thing, so the page code runs unchanged.

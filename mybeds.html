@@ -197,6 +197,65 @@
   .muted { color: var(--muted); margin: 0; }
   hr { border: 0; border-top: 1px solid var(--line); width: 100%; margin: 4px 0; }
 
+  /* ---------- Timers: small box in the Today panel, Focus view, phone bar ---------- */
+  .tm { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
+  .tc { border: 1px solid var(--line); border-radius: 12px; padding: 8px 6px; text-align: center; min-width: 0; }
+  .tc.run { border-color: var(--accent); box-shadow: inset 0 0 0 1px var(--accent); }
+  .tc.paused { border-style: dashed; border-color: var(--med); }
+  .tl { font-size: 11px; font-weight: 700; letter-spacing: .05em; color: var(--muted); text-transform: uppercase; }
+  .clk { font: 700 30px/1.15 ui-monospace, SFMono-Regular, Menlo, monospace; font-variant-numeric: tabular-nums; margin: 2px 0 6px; }
+  .tc.idle .clk { color: var(--muted); opacity: .6; }
+  .tc.paused .clk { color: var(--med); }
+  .tb { display: flex; gap: 4px; justify-content: center; flex-wrap: wrap; }
+  .tb button { padding: 4px 7px; font-size: 13px; }
+  .ts { font-size: 12px; color: var(--muted); margin-top: 5px; line-height: 1.35; }
+  .fast { color: var(--on); font-weight: 700; }
+  .slow { color: var(--med); font-weight: 700; }
+  .tlink { border: 0; background: none; padding: 2px 4px; color: var(--accent); font-size: 13px; }
+  #tbar { position: sticky; top: 0; z-index: 6; display: flex; align-items: center; gap: 10px; margin: -4px 0 10px;
+    background: var(--card); border: 1px solid var(--accent); border-radius: 12px; padding: 6px 10px; font-size: 15px; }
+  #tbar .clk { font-size: 20px; margin: 0; }
+  #tbar span { flex: 1; }
+  @media (min-width: 1000px) { #tbar { display: none !important; } }
+  body.focus header, body.focus .layout, body.focus #tbar { display: none !important; }
+  #focus { display: flex; flex-direction: column; gap: 14px; }
+  .fx-top { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
+  .fx-top .sp { flex: 1; }
+  .fx-tabs { display: flex; border: 1px solid var(--line); border-radius: 12px; overflow: hidden; }
+  .fx-tabs button { border: 0; border-radius: 0; padding: 8px 14px; font-weight: 600; color: var(--muted); }
+  .fx-tabs button.on { background: var(--text); color: var(--bg); }
+  .fx-tabs small { font: 600 13px ui-monospace, Menlo, monospace; margin-left: 6px; opacity: .8; }
+  .fx-main { background: var(--card); border-radius: 18px; padding: 14px 18px 18px; text-align: center; }
+  .fx-main .tl { font-size: 15px; }
+  .fx-clock { font: 700 clamp(64px, 13vw, 190px)/1 ui-monospace, SFMono-Regular, Menlo, monospace;
+    font-variant-numeric: tabular-nums; letter-spacing: -.02em; margin: 6px 0 12px; }
+  .fx-main.idle .fx-clock { opacity: .35; }
+  .fx-main.paused .fx-clock { color: var(--med); }
+  .fx-ctl { display: flex; gap: 10px; justify-content: center; flex-wrap: wrap; }
+  .fx-ctl button { font-size: 20px; padding: 10px 22px; border-radius: 14px; }
+  .fx-stats { margin-top: 12px; font-size: 18px; color: var(--muted); }
+  .fx-stats b { color: var(--text); }
+  .fx-now { background: var(--card); border-radius: 18px; padding: 14px 18px; display: flex; flex-wrap: wrap;
+    align-items: center; gap: 10px 16px; }
+  .fx-now .lbl { font-size: 13px; font-weight: 700; letter-spacing: .06em; color: var(--muted); }
+  .fx-now .room { font-size: clamp(34px, 5vw, 56px); font-weight: 800; }
+  .fx-now .st { font-size: 22px; font-weight: 700; }
+  .fx-now .lap { font: 600 20px ui-monospace, Menlo, monospace; color: var(--muted); }
+  .fx-now .sp { flex: 1; }
+  .fx-now button { font-size: 18px; padding: 10px 18px; border-radius: 14px; }
+  .fx-cols { display: grid; gap: 14px; }
+  @media (min-width: 900px) { .fx-cols { grid-template-columns: 1.3fr 1fr 1fr; align-items: start; } }
+  .fx-cols .panel { margin: 0; }
+  .laps { display: flex; flex-wrap: wrap; gap: 6px; }
+  .laps span { border: 1px solid var(--line); border-radius: 10px; padding: 4px 9px; font-size: 15px; }
+  .laps span b { font-family: ui-monospace, Menlo, monospace; }
+  .laps span.slowest { border-color: var(--med); background: var(--med-bg); }
+  .hrow { display: grid; grid-template-columns: 74px 1fr auto; gap: 8px; align-items: center; font-size: 14px; padding: 3px 0; }
+  .hbar { height: 8px; background: var(--line); border-radius: 99px; overflow: hidden; }
+  .hbar i { display: block; height: 100%; background: var(--accent); border-radius: 99px; }
+  .hrow.best .hbar i { background: var(--on); }
+  .hrow small { color: var(--muted); }
+
   #toast { position: fixed; left: 50%; bottom: 20px; transform: translateX(-50%); background: #333; color: #fff;
     padding: 10px 16px; border-radius: 10px; font-size: 14px; z-index: 20; max-width: calc(100% - 32px);
     pointer-events: none; }  /* text only: taps go through to the buttons under it */
@@ -224,14 +283,17 @@
     <span>It's a new day. Carry your beds over and reset checklists?</span>
     <button class="primary" data-act="newday">Start day</button>
   </div>
+  <div id="tbar" hidden></div>
   <div class="layout">
     <aside id="side">
+      <section class="panel" id="timer" hidden></section>
       <section class="panel" id="next" hidden></section>
       <section class="panel pace" id="pace" hidden></section>
       <section class="panel" id="due"></section>
     </aside>
     <main id="beds"></main>
   </div>
+  <section id="focus" hidden></section>
 </div>
 <div id="modal" hidden><div class="sheet" id="sheet"></div></div>
 <div id="toast" hidden></div>
@@ -249,7 +311,9 @@
     Reminders: ['ID', 'Bed ID', 'Room', 'Reminder', 'Due', 'Done'],
     Archive:   ['Room', 'Admitted', 'Discharged', 'Triage', 'Status', 'Highlight', 'Bed ID', 'Checks', 'Deleted', 'Type'],
     History:   ['Date', 'Bed ID', 'Room', 'Prechart', 'Note', 'Sign', 'Orders'],
+    Timers:    ['Date', 'Timer', 'Start', 'End', 'Minutes', 'Paused min', 'Patients', 'Laps'],
   };
+  var TIMER_KEYS = { prechart: 'Prechart', note: 'Notes' }, TIMER_DAYS = 30;
   var HISTORY_DAYS = 7, PACE_DAYS = 7, PACE_GAP_MIN = 45, TIMES_COL = 12;
   var BED_KEYS = ['id', 'room', 'admitted', 'prechart', 'note', 'sign', 'orders', 'triage', 'status', 'highlight', 'dcPending', 'times'];
   var CHECK_KEYS = ['prechart', 'note', 'sign', 'orders'];
@@ -258,8 +322,10 @@
   var MODES = ['floor', 'consult'];
 
   // ---------- storage ----------
-  function blank() { return { v: 1, Active: [], Reminders: [], Archive: [], History: [], props: {} }; }
+  function blank() { return { v: 1, Active: [], Reminders: [], Archive: [], History: [], Timers: [], props: {} }; }
+  // Saves and backups from before the Timers tab get an empty one.
   function valid(db) {
+    if (db && typeof db === 'object' && !db.Timers) db.Timers = [];
     return db && typeof db === 'object' && Object.keys(TABS).every(function (k) { return Array.isArray(db[k]); });
   }
   function load() {
@@ -316,7 +382,8 @@
       .map(function (r) { return { id: String(r[0]), bedId: String(r[1]), room: String(r[2]), text: r[3], due: str_(r[4]) }; });
     var day = db.props.day || today_();
     var mode = MODES.indexOf(db.props.mode) >= 0 ? db.props.mode : 'floor';
-    return { today: today_(), day: day, mode: mode, beds: beds, reminders: reminders, history: history_(beds), pace: paceDays_() };
+    return { today: today_(), day: day, mode: mode, beds: beds, reminders: reminders, history: history_(beds), pace: paceDays_(),
+      timers: { run: timers_(), log: timerLog_(), now: Date.now() } };
   }
   function history_(beds) {
     var ids = {}; beds.forEach(function (b) { ids[b.id] = 1; });
@@ -352,7 +419,79 @@
       var t = times_(cell_('Active', row, TIMES_COL));
       if (value === true) t[key] = Date.now(); else delete t[key];
       set_('Active', row, TIMES_COL, JSON.stringify(t));
+      var all = timers_(), col = BED_KEYS.indexOf(key);
+      if (value === true && all[key] && db.Active.every(function (r) { return r[col] === true; })) {
+        finishTimer_(all, key, Date.now());
+        saveTimers_(all);
+      }
     });
+  }
+
+  // ---------- timers (same as Code.gs) ----------
+  function timers_() {
+    try { var t = JSON.parse(db.props.timers || '{}'); return t && typeof t === 'object' ? t : {}; } catch (e) { return {}; }
+  }
+  function saveTimers_(all) { db.props.timers = JSON.stringify(all); }
+  function timerOn_(t) { return !t.pauses.length || t.pauses[t.pauses.length - 1][1] != null; }
+  function activeMs_(t, a, b) {
+    var ms = b - a;
+    t.pauses.forEach(function (pq) {
+      var x = Math.max(pq[0], a), y = Math.min(pq[1] == null ? b : pq[1], b);
+      if (y > x) ms -= y - x;
+    });
+    return Math.max(0, ms);
+  }
+  function timerLaps_(key, t, end) {
+    var col = BED_KEYS.indexOf(key), marks = [];
+    db.Active.forEach(function (r) {
+      var m = Number(times_(r[TIMES_COL - 1])[key]);
+      if (r[col] === true && m >= t.start && m <= end) marks.push({ room: String(r[1]), t: m });
+    });
+    marks.sort(function (a, b) { return a.t - b.t; });
+    var prev = t.start;
+    return marks.map(function (m) { var s = Math.round(activeMs_(t, prev, m.t) / 1000); prev = m.t; return [m.room, s]; });
+  }
+  function ymd_(ms) {
+    var d = new Date(ms);
+    return d.getFullYear() + '-' + ('0' + (d.getMonth() + 1)).slice(-2) + '-' + ('0' + d.getDate()).slice(-2);
+  }
+  function hm_(ms) { var d = new Date(ms); return ('0' + d.getHours()).slice(-2) + ':' + ('0' + d.getMinutes()).slice(-2); }
+  function finishTimer_(all, key, end) {
+    var t = all[key];
+    if (!t) return;
+    delete all[key];
+    var laps = timerLaps_(key, t, end);
+    if (!laps.length) return;
+    var act = activeMs_(t, t.start, end);
+    append_('Timers', [ymd_(t.start), TIMER_KEYS[key], hm_(t.start), hm_(end),
+      Math.round(act / 6000) / 10, Math.round((end - t.start - act) / 6000) / 10, laps.length, JSON.stringify(laps)]);
+  }
+  function timerLog_() {
+    var from = ymd_(Date.now() - TIMER_DAYS * 864e5), keyOf = { Prechart: 'prechart', Notes: 'note' };
+    return db.Timers.map(function (r) {
+      var laps = []; try { laps = JSON.parse(r[7] || '[]'); } catch (e) {}
+      return { date: str_(r[0]), key: keyOf[r[1]] || 'prechart', min: Number(r[4]) || 0, pts: Number(r[6]) || 0, laps: laps };
+    }).filter(function (x) { return x.date >= from && x.pts > 0; });
+  }
+  function timerStart(key) {
+    if (!TIMER_KEYS[key]) throw new Error('Unknown timer: ' + key);
+    return withLock_(function () {
+      var all = timers_(), now = Date.now();
+      Object.keys(all).forEach(function (k) { if (k !== key && timerOn_(all[k])) all[k].pauses.push([now, null]); });
+      if (!all[key]) all[key] = { start: now, pauses: [] };
+      else if (!timerOn_(all[key])) all[key].pauses[all[key].pauses.length - 1][1] = now;
+      saveTimers_(all);
+    });
+  }
+  function timerPause(key) {
+    return withLock_(function () {
+      var all = timers_();
+      if (all[key] && timerOn_(all[key])) all[key].pauses.push([Date.now(), null]);
+      saveTimers_(all);
+    });
+  }
+  function timerStop(key) {
+    return withLock_(function () { var all = timers_(); finishTimer_(all, key, Date.now()); saveTimers_(all); });
   }
   function times_(v) {
     try { var t = JSON.parse(v || '{}'); return t && typeof t === 'object' ? t : {}; } catch (e) { return {}; }
@@ -455,6 +594,15 @@
       });
       // History is only read for the last few days (checks) and the calendar: keep about a year.
       if (db.History.length > 20000) db.History = db.History.slice(-20000);
+      var all = timers_();
+      Object.keys(all).forEach(function (k) {
+        var t = all[k];
+        if (ymd_(t.start) === today_()) return;
+        var last = Math.max.apply(null, [0].concat(db.Active.map(function (r) { return Number(times_(r[TIMES_COL - 1])[k]) || 0; })
+          .filter(function (m) { return m >= t.start; })));
+        if (last) finishTimer_(all, k, last); else delete all[k];
+      });
+      saveTimers_(all);
       var marks = [];
       db.Active.forEach(function (r) {
         var t = times_(r[TIMES_COL - 1]);
@@ -485,7 +633,8 @@
 
   var API = { getState: getState, addBed: addBed, setField: setField, updateBed: updateBed, setDcPending: setDcPending,
     discharge: discharge, setMode: setMode, restoreBed: restoreBed, deleteBed: deleteBed, getArchive: getArchive, getCalendar: getCalendar,
-    newDay: newDay, addReminder: addReminder, completeReminder: completeReminder };
+    newDay: newDay, addReminder: addReminder, completeReminder: completeReminder,
+    timerStart: timerStart, timerPause: timerPause, timerStop: timerStop };
 
   // google.script.run.withSuccessHandler(ok).withFailureHandler(fail).fn(args): answered a moment
   // later, like the real thing, so the page code runs unchanged.
@@ -599,6 +748,7 @@ const typing = () => document.activeElement?.classList.contains('note');
 
 function apply(s) {
   state = s;
+  if (s.timers) tOff = s.timers.now - Date.now();
   if (!typing()) render();
   if (editing) renderRems(editing);
 }
@@ -648,6 +798,7 @@ function render() {
     </div>`).join('') : '<p class="muted">Nothing pending. Tap <b>＋</b> on a bed to add one.</p>');
   renderNext(beds);
   renderPace(beds);
+  renderTimers(beds);
 
   $('#filter').classList.toggle('on', todoOnly);
   document.querySelectorAll('#modeSel button').forEach(x => x.classList.toggle('on', x.dataset.m === state.mode));
@@ -751,6 +902,226 @@ function renderPace(beds) {
     <div class="eta">${left ? `${left} step${left > 1 ? 's' : ''} left · ~${mins(minsLeft)} → done ≈ <b>${end.toLocaleTimeString('en-US', { hour: 'numeric', minute: '2-digit' })}</b>`
       : '✓ All steps done'}</div>
     <small>Minutes per patient for each step${anyPast ? ' · * last 7 days until today has 2+' : ''} · breaks over 45 min not counted</small>`;
+}
+
+// ---------- Timers (Prechart / Notes) ----------
+// Started by hand; each box of its step checked while it runs closes that patient's lap.
+// The server keeps the running timers (so they survive a reload or another device) and
+// saves each finished one to the Timers tab. Same math as timerLaps_/activeMs_ in Code.gs.
+
+const TK = { prechart: { name: 'Prechart', step: 'Pre' }, note: { name: 'Notes', step: 'Note' } };
+let tOff = 0;                         // server clock − this device's clock
+let focusOn = false, fType = 'prechart';
+try { focusOn = localStorage.getItem('focus') === '1'; fType = localStorage.getItem('ftype') === 'note' ? 'note' : 'prechart'; } catch (e) {}
+const nowMs = () => Date.now() + tOff;
+const tRun = () => state?.timers?.run || {};
+const tLog = () => state?.timers?.log || [];
+const tOn = t => !t.pauses.length || t.pauses[t.pauses.length - 1][1] != null;
+function tAct(t, a, b) {
+  let ms = b - a;
+  t.pauses.forEach(([p, q]) => { const x = Math.max(p, a), y = Math.min(q == null ? b : q, b); if (y > x) ms -= y - x; });
+  return Math.max(0, ms);
+}
+function tLaps(k, t, end) {
+  const m = state.beds.filter(b => b[k] && b.times && Number(b.times[k]) >= t.start && Number(b.times[k]) <= end)
+    .map(b => ({ room: b.room, t: Number(b.times[k]) })).sort((a, b) => a.t - b.t);
+  let prev = t.start;
+  return m.map(x => { const s = Math.round(tAct(t, prev, x.t) / 1000); prev = x.t; return [x.room, s]; });
+}
+const clock = ms => { const s = Math.floor(ms / 1000), h = Math.floor(s / 3600), m = Math.floor(s % 3600 / 60);
+  return (h ? h + ':' + pad(m) : m) + ':' + pad(s % 60); };
+const m1 = x => (Math.round(x * 10) / 10).toFixed(1);
+const lapSum = laps => laps.reduce((a, l) => a + l[1], 0) / 60;
+// Minutes per patient over the last 7 days before today (whole sessions).
+function avg7(k) {
+  const from = addDays(state.today, -7);
+  const xs = tLog().filter(x => x.key === k && x.date >= from && x.date < state.today);
+  const pts = xs.reduce((a, x) => a + x.pts, 0);
+  return pts ? xs.reduce((a, x) => a + x.min, 0) / pts : null;
+}
+// Best day (min/patient) in the last 30 days, days with 3+ patients.
+function bestDay(k) {
+  const d = byDay(k).filter(x => x.pts >= 3);
+  return d.length ? d.reduce((a, x) => x.mpt < a.mpt ? x : a) : null;
+}
+function byDay(k) {
+  const m = {};
+  tLog().filter(x => x.key === k).forEach(x => {
+    const d = m[x.date] = m[x.date] || { date: x.date, min: 0, pts: 0, laps: [] };
+    d.min += x.min; d.pts += x.pts; d.laps.push(...x.laps);
+  });
+  return Object.values(m).map(d => ({ ...d, mpt: d.min / d.pts })).sort((a, b) => b.date.localeCompare(a.date));
+}
+// "↓ 1.4 faster" against the 7-day average.
+function vs(k, mpt) {
+  const a = avg7(k);
+  if (a == null || mpt == null) return a == null ? '' : `7d <b>${m1(a)}</b> m/pt`;
+  const d = mpt - a;
+  return `7d ${m1(a)} · <span class="${d <= 0 ? 'fast' : 'slow'}">${d <= 0 ? '↓' : '↑'} ${m1(Math.abs(d))}</span>`;
+}
+// What a timer shows: its session now, or else what it saved today.
+function tInfo(k) {
+  const t = tRun()[k], n = nowMs(), total = state.beds.length, done = state.beds.filter(b => b[k]).length;
+  if (t) {
+    const laps = tLaps(k, t, n);
+    return { t, on: tOn(t), laps, pts: laps.length, mpt: laps.length ? lapSum(laps) / laps.length : null, done, total };
+  }
+  const today = byDay(k).find(d => d.date === state.today);
+  return { t: null, laps: today ? today.laps : [], pts: today ? today.pts : 0, mpt: today ? today.mpt : null, today, done, total };
+}
+function tStats(k, i) {
+  if (i.t) return `${i.done}/${i.total} ${TK[k].step}${i.mpt != null ? ` · <b>${m1(i.mpt)}</b> m/pt` : ''}`;
+  if (i.today) return `Today ${mins(i.today.min)} · ${i.today.pts} pts · <b>${m1(i.mpt)}</b> m/pt`;
+  return '';
+}
+function tButtons(k, i, big) {
+  const L = big ? ` ${TK[k].name}` : '';
+  if (!i.t) return `<button class="primary" data-act="tstart" data-k="${k}">▶ Start${L}</button>`;
+  return (i.on ? `<button data-act="tpause" data-k="${k}">⏸ Pause</button>` : `<button class="primary" data-act="tstart" data-k="${k}">▶ Resume</button>`)
+    + `<button data-act="tstop" data-k="${k}" title="Stop and save">■${big ? ' Stop' : ''}</button>`;
+}
+const tCls = i => !i.t ? 'idle' : i.on ? 'run' : 'paused';
+const tText = k => { const t = tRun()[k]; return t ? clock(tAct(t, t.start, nowMs())) : '--:--'; };
+
+function renderTimers(beds) {
+  const box = $('#timer');
+  box.hidden = !beds.length && !Object.keys(tRun()).length;
+  box.innerHTML = `<div class="ph"><h2>⏱ Timers</h2><span><button class="tlink" data-act="thist">History</button>
+      <button class="tlink" data-act="focus">⛶ Focus</button></span></div>
+    <div class="tm">${Object.keys(TK).map(k => { const i = tInfo(k); const v = vs(k, i.mpt); return `
+      <div class="tc ${tCls(i)}"><div class="tl">${TK[k].name}</div>
+        <div class="clk" data-tick="${k}">${tText(k)}</div>
+        <div class="tb">${tButtons(k, i)}</div>
+        <div class="ts">${tStats(k, i)}${v ? '<br>' + v : ''}</div></div>`; }).join('')}</div>`;
+  // Phone: a bar that stays on top while a timer runs.
+  const k = Object.keys(TK).find(x => tRun()[x] && tOn(tRun()[x])) || Object.keys(TK).find(x => tRun()[x]);
+  const bar = $('#tbar');
+  bar.hidden = !k;
+  if (k) {
+    const i = tInfo(k);
+    bar.innerHTML = `<b class="clk" data-tick="${k}">${tText(k)}</b><span>${TK[k].name} · ${i.done}/${i.total}${i.on ? '' : ' · paused'}</span>
+      ${i.on ? `<button data-act="tpause" data-k="${k}">⏸</button>` : `<button data-act="tstart" data-k="${k}">▶</button>`}
+      <button data-act="focus">⛶</button>`;
+  }
+  renderFocus();
+}
+
+function renderFocus() {
+  document.body.classList.toggle('focus', focusOn);
+  const box = $('#focus');
+  box.hidden = !focusOn;
+  if (!focusOn) return;
+  const runK = Object.keys(TK).find(x => tRun()[x] && tOn(tRun()[x]));
+  const k = runK || fType;
+  const i = tInfo(k), n = nowMs();
+  // Next bed for this step: triage then room, skipped ones last.
+  const beds = [...state.beds].sort((a, b) =>
+    RANK[a.triage] - RANK[b.triage] || a.room.localeCompare(b.room, undefined, { numeric: true }));
+  const open = beds.filter(b => !b[k]);
+  const nb = [...open.filter(b => !skipped.has(b.id)), ...open.filter(b => skipped.has(b.id))][0];
+  const best = bestDay(k), v = vs(k, i.mpt);
+  const slow = i.laps.length > 1 ? Math.max(...i.laps.map(l => l[1])) : -1;
+  const due = state.reminders.filter(r => r.due <= state.today).sort((a, b) =>
+    a.due.localeCompare(b.due) || a.room.localeCompare(b.room, undefined, { numeric: true }));
+  const days = byDay(k).slice(0, 7), maxM = Math.max(1, ...days.map(d => d.mpt));
+  const complete = state.beds.filter(finished).length;
+  box.innerHTML = `
+    <div class="fx-top">
+      <div class="fx-tabs">${Object.keys(TK).map(x => `<button data-act="ftype" data-m="${x}" class="${x === k ? 'on' : ''}">${TK[x].name}${tRun()[x] && x !== k ? `<small data-tick="${x}">${tText(x)}</small>` : ''}</button>`).join('')}</div>
+      <span class="sp"></span>
+      <span class="muted">${fmt(state.day)} · ✓ ${complete}/${state.beds.length} complete</span>
+      <button data-act="thist">History</button>
+      <button data-act="focus">☰ List</button>
+    </div>
+    <div class="fx-main ${tCls(i)}">
+      <div class="tl">${TK[k].name}${i.t && !i.on ? ' · paused' : ''}</div>
+      <div class="fx-clock" data-tick="${k}">${tText(k)}</div>
+      <div class="fx-ctl">${tButtons(k, i, true)}</div>
+      <div class="fx-stats">${[
+        `<b>${i.done}/${i.total}</b> ${TK[k].step} done`,
+        i.mpt != null ? `<b>${m1(i.mpt)}</b> min/pt` : '',
+        v, best ? `best ${m1(best.mpt)} (${fmt(best.date)})` : ''].filter(Boolean).join(' · ')}</div>
+    </div>
+    <div class="fx-now">${nb ? `
+      <span class="lbl">NOW</span><span class="room">${esc(nb.room)}</span><span class="tag t-${nb.triage}">${nb.triage}</span>
+      <span class="st">${TK[k].step}</span>${i.t ? `<span class="lap" title="This patient so far" data-lap="${k}"></span>` : ''}
+      <span class="sp"></span>
+      <button class="primary" data-act="toggle" data-id="${nb.id}" data-k="${k}">✓ ${TK[k].step} done</button>
+      <button class="ghost" data-act="skip" data-id="${nb.id}">Skip</button>`
+      : `<span class="st">🎉 All ${TK[k].step} done</span>`}
+    </div>
+    <div class="fx-cols">
+      <section class="panel"><h2>${i.t ? 'This session' : 'Today'} · per patient</h2>${i.laps.length
+        ? `<div class="laps">${i.laps.map(([r, sec]) => `<span class="${sec === slow ? 'slowest' : ''}" title="${sec === slow ? 'Slowest' : ''}">${esc(r)} <b>${clock(sec * 1000)}</b></span>`).join('')}</div>`
+        : `<p class="muted">${i.t ? `Each ✓ ${TK[k].step} closes that patient's time.` : `Press ▶ Start when you begin, then check ${TK[k].step} as you finish each patient.`}</p>`}</section>
+      <section class="panel"><h2>📌 To do today${due.length ? ' (' + due.length + ')' : ''}</h2>${due.length
+        ? due.map(r => `<div class="due ${r.due < state.today ? 'late' : ''}"><span><b>${esc(r.room)}</b> · ${esc(r.text)}</span>
+            <button data-act="rdone" data-id="${r.id}">Done</button></div>`).join('')
+        : '<p class="muted">Nothing pending.</p>'}</section>
+      <section class="panel"><h2>Last days · min/pt</h2>${days.length ? days.map(d => `
+        <div class="hrow ${best && d.date === best.date ? 'best' : ''}"><span>${fmt(d.date)}</span>
+          <div class="hbar"><i style="width:${Math.round(d.mpt / maxM * 100)}%"></i></div>
+          <span><b>${m1(d.mpt)}</b> <small>· ${d.pts} pts</small></span></div>`).join('')
+        : '<p class="muted">Your days show up here after the first one.</p>'}</section>
+    </div>`;
+  tick();
+}
+
+function tick() {
+  if (!state?.timers) return;
+  document.querySelectorAll('[data-tick]').forEach(el => { el.textContent = tText(el.dataset.tick); });
+  document.querySelectorAll('[data-lap]').forEach(el => {
+    const k = el.dataset.lap, t = tRun()[k];
+    if (!t) return;
+    const n = nowMs(), last = Math.max(t.start, ...state.beds.map(b => Number(b.times?.[k]) || 0).filter(m => m >= t.start && m <= n));
+    el.textContent = '⏱ ' + clock(tAct(t, last, n));
+  });
+}
+setInterval(tick, 1000);
+
+// Local copies of timerStart/timerPause/timerStop, so the screen answers at once.
+function tStart(k) {
+  const r = tRun(), n = nowMs();
+  Object.keys(r).forEach(x => { if (x !== k && tOn(r[x])) r[x].pauses.push([n, null]); });
+  if (!r[k]) r[k] = { start: n, pauses: [] };
+  else if (!tOn(r[k])) r[k].pauses[r[k].pauses.length - 1][1] = n;
+  fType = k;
+  render();
+  call('timerStart', k);
+}
+function tPause(k) {
+  const t = tRun()[k];
+  if (t && tOn(t)) t.pauses.push([nowMs(), null]);
+  render();
+  call('timerPause', k);
+}
+// Ends a timer here and says how it went (the server saves the same numbers).
+function tFinish(k, auto) {
+  const t = tRun()[k];
+  if (!t) return;
+  const n = nowMs(), laps = tLaps(k, t, n);
+  delete tRun()[k];
+  if (!laps.length) { toast(`${TK[k].name} stopped · nothing saved (no ${TK[k].step} checked while it ran)`, 5000); return; }
+  const min = tAct(t, t.start, n) / 60000, mpt = min / laps.length;
+  state.timers.log.push({ date: state.today, key: k, min, pts: laps.length, laps });
+  const a = avg7(k);
+  toast(`${auto ? '🎉 ' : ''}${TK[k].name} done · ${mins(min)} · ${laps.length} pts · ${m1(mpt)} min/pt`
+    + (a != null ? ` (${mpt <= a ? '↓' : '↑'} ${m1(Math.abs(mpt - a))} vs 7d)` : ''), 8000);
+}
+function tStop(k) { tFinish(k); render(); call('timerStop', k); }
+
+function openTimerHistory() {
+  show(`<h2>⏱ Timer history</h2>${Object.keys(TK).map(k => {
+    const days = byDay(k), best = bestDay(k), maxM = Math.max(1, ...days.map(d => d.mpt)), a = avg7(k);
+    return `<h3 style="margin:6px 0 2px">${TK[k].name}${a != null ? ` <small class="muted">· 7d avg ${m1(a)} min/pt</small>` : ''}</h3>` + (days.length ? days.map(d => {
+      const sl = d.laps.length ? d.laps.reduce((x, l) => l[1] > x[1] ? l : x) : null;
+      return `<div class="hrow ${best && d.date === best.date ? 'best' : ''}"><span>${fmt(d.date)}</span>
+        <div class="hbar"><i style="width:${Math.round(d.mpt / maxM * 100)}%"></i></div>
+        <span><b>${m1(d.mpt)}</b> m/pt <small>· ${mins(d.min)} · ${d.pts} pts${sl ? ` · slowest ${esc(sl[0])} ${clock(sl[1] * 1000)}` : ''}</small></span></div>`;
+    }).join('') : '<p class="muted">Nothing yet.</p>');
+  }).join('')}
+  <p class="muted" style="font-size:13px">Last 30 days. Green = best day (3+ patients). All sessions are in the Timers tab of the sheet.</p>
+  <button data-act="close">Close</button>`);
 }
 
 function openAddTodo(id) {
@@ -1134,6 +1505,8 @@ document.addEventListener('click', e => {
     b.times = b.times || {};
     if (b[k]) b.times[k] = Date.now(); else delete b.times[k];
     skipped.delete(id);
+    // The last box of a running timer's step stops it (the server does the same).
+    if (b[k] && tRun()[k] && state.beds.every(x => x[k])) tFinish(k, true);
     render();
     call('setField', id, k, b[k]);
   } else if (act === 'rdone') {
@@ -1171,6 +1544,21 @@ document.addEventListener('click', e => {
     render();
   }
   else if (act === 'skip') { skipped.add(id); render(); }
+  else if (act === 'tstart') tStart(k);
+  else if (act === 'tpause') tPause(k);
+  else if (act === 'tstop') tStop(k);
+  else if (act === 'thist') openTimerHistory();
+  else if (act === 'focus') {
+    focusOn = !focusOn;
+    try { localStorage.setItem('focus', focusOn ? '1' : '0'); } catch (e) {}
+    render();
+    window.scrollTo(0, 0);
+  }
+  else if (act === 'ftype') {
+    fType = el.dataset.m;
+    try { localStorage.setItem('ftype', fType); } catch (e) {}
+    render();
+  }
   else if (act === 'goto') {
     const r = document.querySelector(`.row[data-bed="${id}"]`);
     if (r) {
@@ -1231,12 +1619,12 @@ function copyNotes() {
 }
 
 let toastTimer;
-function toast(msg) {
+function toast(msg, ms = 3000) {
   const t = $('#toast');
   t.textContent = msg;
   t.hidden = false;
   clearTimeout(toastTimer);
-  toastTimer = setTimeout(() => t.hidden = true, 3000);
+  toastTimer = setTimeout(() => t.hidden = true, ms);
 }
 
 // Pick up changes made on the other device.
