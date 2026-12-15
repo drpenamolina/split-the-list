@@ -205,6 +205,7 @@
   .tl { font-size: 11px; font-weight: 700; letter-spacing: .05em; color: var(--muted); text-transform: uppercase; }
   .clk { font: 700 30px/1.15 ui-monospace, SFMono-Regular, Menlo, monospace; font-variant-numeric: tabular-nums; margin: 2px 0 6px; }
   .tc.idle .clk { color: var(--muted); opacity: .6; }
+  .ms { font-size: .5em; opacity: .65; letter-spacing: 0; }
   .tc.paused .clk { color: var(--med); }
   .tb { display: flex; gap: 4px; justify-content: center; flex-wrap: wrap; }
   .tb button { padding: 4px 7px; font-size: 13px; }
@@ -981,7 +982,9 @@ function tButtons(k, i, big) {
     + `<button data-act="tstop" data-k="${k}" title="Stop and save">■${big ? ' Stop' : ''}</button>`;
 }
 const tCls = i => !i.t ? 'idle' : i.on ? 'run' : 'paused';
-const tText = k => { const t = tRun()[k]; return t ? clock(tAct(t, t.start, nowMs())) : '--:--'; };
+// Running clocks show hundredths of a second, smaller, after the seconds.
+const tText = k => { const t = tRun()[k]; if (!t) return '--:--';
+  const ms = tAct(t, t.start, nowMs()); return clock(ms) + `<span class="ms">.${pad(Math.floor(ms % 1000 / 10))}</span>`; };
 
 function renderTimers(beds) {
   const box = $('#timer');
@@ -1069,7 +1072,7 @@ function renderFocus() {
 
 function tick() {
   if (!state?.timers) return;
-  document.querySelectorAll('[data-tick]').forEach(el => { el.textContent = tText(el.dataset.tick); });
+  document.querySelectorAll('[data-tick]').forEach(el => { el.innerHTML = tText(el.dataset.tick); });
   document.querySelectorAll('[data-lap]').forEach(el => {
     const k = el.dataset.lap, t = tRun()[k];
     if (!t) return;
@@ -1077,7 +1080,12 @@ function tick() {
     el.textContent = '⏱ ' + clock(tAct(t, last, n));
   });
 }
-setInterval(tick, 1000);
+// Every frame while a timer runs (the browser stops this in a hidden tab), else once a second.
+let lastTick = 0;
+(function loop(ts) {
+  if (Object.values(tRun()).some(tOn) || ts - lastTick > 1000) { tick(); lastTick = ts; }
+  requestAnimationFrame(loop);
+})(0);
 
 // Local copies of timerStart/timerPause/timerStop, so the screen answers at once.
 function tStart(k) {
