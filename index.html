@@ -62,6 +62,8 @@ a.link:hover{text-decoration:underline}
 .input-panel textarea{width:100%;min-height:150px;resize:vertical;border:1px solid var(--line);border-radius:8px;padding:10px;font:13px/1.45 ui-monospace,Menlo,monospace;background:var(--bg);color:var(--ink)}
 .row{display:flex;gap:8px;flex-wrap:wrap;align-items:center;margin-top:10px}
 .hint{color:var(--muted);font-size:12.5px}
+.cloud{color:var(--muted);font-size:12.5px;white-space:nowrap}
+.cloud.warn{color:var(--warn)}
 .board{display:grid;grid-template-columns:repeat(auto-fit,minmax(240px,1fr));gap:12px;align-items:start}
 .col{background:var(--panel);border:1px solid var(--line);border-radius:12px;box-shadow:var(--shadow);display:flex;flex-direction:column;min-height:140px;transition:border-color .12s,background .12s}
 .col.over{border-color:var(--accent);background:var(--accent-soft)}
@@ -1298,6 +1300,7 @@ return {compareLists:compareLists,changesLine:changesLine,pdfLines:pdfLines,pars
   <div class="top">
     <h1>Split patients</h1>
     <button id="undo" disabled title="Undo the last change (Ctrl/⌘+Z)"><svg class="i" aria-hidden="true"><use href="#i-undo"/></svg> Undo</button>
+    <span id="cloud" class="cloud" hidden></span>
     <a class="icon" href="clean.html" target="_blank" rel="noopener" title="Clean list" aria-label="Clean list"><svg class="i" aria-hidden="true"><use href="#i-file"/></svg></a>
     <details class="gear">
       <summary title="Settings" aria-label="Settings"><svg class="i" aria-hidden="true"><use href="#i-sliders"/></svg></summary>
@@ -1686,8 +1689,79 @@ async function addToMyBeds(){
   }
 }
 
+// ---------- saved in the sheet (rooms + initials, never names) so another device can open it ----------
+// Saved a moment after each change. Opening Split brings it back; going back to the tab
+// picks up changes made on another device. Kept 48 h (Code.gs saveSplit/getSplit).
+const DEV = Math.random().toString(36).slice(2,10);   // this page load
+let cloudReady = false, cloudAt = 0, cloudSent = "", cloudTimer = 0, cloudBusy = false;
+function iniOf(n){
+  const [last="",first=""] = String(n||"").split(",").map(s=>s.trim());
+  return ((first[0]||"")+(last[0]||"")).toUpperCase().replace(/[^A-Z]/g,"");
+}
+function cloudData(){
+  return {me:(residents.find(r=>r.isMe)||{}).name||"",
+    res:residents.map(r=>({name:r.name,noRounds:!!r.noRounds,cap:r.cap||0})),
+    pts:patients.map(p=>({bed:p.bed||"",ini:p.restored?(p.ini||""):iniOf(p.name),age:p.age??null,sex:p.sex||"",unit:p.unit||"",
+      o:residents.findIndex(r=>r.id===p.owner),l:!!p.locked,t:{n:!!p.tags.n,d:!!p.tags.d,c:!!p.tags.c}}))};
+}
+function cloudMsg(t, warn){ const c=$("#cloud"); c.hidden=!t; c.textContent=t; c.classList.toggle("warn",!!warn); }
+const hm = ms => new Date(ms).toLocaleTimeString("en-US",{hour:"numeric",minute:"2-digit"});
+function cloudLater(){
+  if(!GAS || !cloudReady) return;
+  const j = JSON.stringify(cloudData());
+  if(j === cloudSent) return;
+  clearTimeout(cloudTimer);
+  cloudMsg("☁ Saving…");
+  cloudTimer = setTimeout(()=>{
+    cloudTimer = 0; cloudBusy = true;
+    const body = JSON.parse(j); body.dev = DEV;
+    google.script.run
+      .withSuccessHandler(at=>{ cloudBusy=false; cloudSent=j; cloudAt=at; cloudMsg("☁ Saved "+hm(at)); cloudLater(); })
+      .withFailureHandler(e=>{ cloudBusy=false; cloudMsg("⚠ Not saved to the sheet", true); })
+      .saveSplit(body);
+  }, 1500);
+}
+// Puts a saved split on the board. Cards already here (same room + initials) keep their
+// full name and loaded data; the rest come back with initials until the census is loaded again.
+function applyCloud(s){
+  const old = residents;
+  residents = s.res.map(r=>{ const o=old.find(x=>x.name===r.name);
+    return {id:o?o.id:"r"+(uid++), name:r.name, noRounds:o?!!o.noRounds:r.noRounds, isMe:o?!!o.isMe:false, cap:r.cap||0}; });
+  if(!residents.length) residents = old;
+  if(s.me && !residents.some(x=>x.isMe)){ const m=residents.find(x=>x.name===s.me); if(m) m.isMe=true; }
+  const pool = patients.slice();
+  patients = s.pts.map(q=>{
+    const owner = q.o>=0 && residents[q.o] ? residents[q.o].id : POOL;
+    const i = pool.findIndex(p=>roomK(p.bed)===roomK(q.bed) && (p.restored?(p.ini||""):iniOf(p.name))===q.ini);
+    if(i>=0){ const p=pool.splice(i,1)[0]; return Object.assign(p,{owner,locked:q.l,tags:q.t}); }
+    return {id:"p"+(uid++),bed:q.bed,name:q.ini?q.ini[1]?q.ini[1]+"., "+q.ini[0]+".":q.ini+".":"",ini:q.ini,restored:true,
+      age:q.age,sex:q.sex,unit:q.unit,adm:null,owner,locked:q.l,tags:q.t};
+  });
+  selectedId = null; savePrefs();
+}
+function cloudPull(first){
+  if(!GAS || cloudTimer || cloudBusy) return;
+  google.script.run
+    .withSuccessHandler(s=>{
+      const newer = s && s.savedAt > cloudAt && (first || s.dev !== DEV);
+      if(newer && (s.pts.length || patients.length)){
+        if(patients.length) snap("update from another device");
+        applyCloud(s);
+        const r = patients.filter(p=>p.restored).length;
+        toast(first ? `Split saved at ${hm(s.savedAt)} restored${r?` · ${r} with initials: load the census again for full names`:""}`
+                    : "Updated from another device");
+      }
+      if(s){ cloudAt = Math.max(cloudAt, s.savedAt); cloudMsg("☁ Saved "+hm(s.savedAt)); }
+      cloudReady = true; cloudSent = JSON.stringify(cloudData());
+      render();
+    })
+    .withFailureHandler(e=>{ cloudReady = true; cloudMsg("⚠ Could not read the saved split", true); })
+    .getSplit();
+}
+
 // ---------- render ----------
 function render(){
+  cloudLater();
   const cap = +$("#cap").value || 7;
   const board = $("#board");
   const cols = [{id:POOL,name:"Unassigned",pool:true}, ...residents];
@@ -1791,6 +1865,12 @@ function addPatients(recs){
     const k=(r.bed||"")+"|"+(r.name||"");
     if(existing.has(k)) continue;
     existing.add(k);
+    // A card restored from the sheet (initials only) gets its full name back from the census.
+    const back = r.bed && patients.find(p=>p.restored && roomK(p.bed)===roomK(r.bed) && (!p.ini || !r.name || p.ini===iniOf(r.name)));
+    if(back){
+      Object.assign(back,{bed:r.bed,name:r.name||back.name,age:r.age??back.age,sex:r.sex||back.sex,unit:r.unit||back.unit,adm:r.adm??null});
+      delete back.restored; delete back.ini; added++; continue;
+    }
     patients.push({id:"p"+(uid++),bed:r.bed||"",name:r.name||"",age:r.age??null,sex:r.sex||"",unit:r.unit||"",adm:r.adm??null,owner:POOL,tags:{n:false,d:false,c:false}});
     added++;
   }
@@ -2009,7 +2089,7 @@ $("#editDlg").addEventListener("close",()=>{
   if(v==="ok"){
     const data={bed:clean(f.bed.value).toUpperCase(),name:titleName(f.name.value),age:f.age.value.trim()===""?null:+f.age.value};
     let p;
-    if(editingId){ p = patients.find(x=>x.id===editingId); Object.assign(p,data); }
+    if(editingId){ p = patients.find(x=>x.id===editingId); Object.assign(p,data); delete p.restored; delete p.ini; }
     else if(data.bed||data.name){ p = {id:"p"+(uid++),...data,owner:POOL,tags:{n:false,d:false,c:false}}; patients.push(p); }
     // a fixed name may now match yesterday's split
     if(p) markReturning([p]).then(render);
@@ -2231,7 +2311,7 @@ $("#board").addEventListener("change", e=>{
 $("#board").addEventListener("keydown", e=>{ if(e.target.dataset.rcap && e.key==="Enter") e.target.blur(); });
 $("#board").addEventListener("input", e=>{
   const id = e.target.dataset.rename; if(!id) return;
-  residents.find(r=>r.id===id).name = e.target.value; savePrefs(); refreshAssign();
+  residents.find(r=>r.id===id).name = e.target.value; savePrefs(); refreshAssign(); cloudLater();
 });
 $("#board").addEventListener("click", e=>{
   const t = e.target;
@@ -2304,9 +2384,10 @@ window.addEventListener("pointercancel", endDrag);
 
 window.addEventListener("beforeunload", e=>{ if(patients.length){ e.preventDefault(); e.returnValue=""; } });
 
-loadPrefs(); loadHist(); render(); loadMyBeds();
+loadPrefs(); loadHist(); render(); loadMyBeds(); cloudPull(true);
+if(GAS) $("#parseInfo").textContent = "Full names stay in this browser. To open the split on another device, only rooms, initials, ages and who has each patient are saved to your sheet (kept 48 h).";
 // Coming back from the My Beds tab re-reads it, so fixes made there show up here.
-document.addEventListener("visibilitychange", ()=>{ if(document.visibilityState==="visible") loadMyBeds(); });
+document.addEventListener("visibilitychange", ()=>{ if(document.visibilityState==="visible"){ loadMyBeds(); cloudPull(false); } });
 // expose for testing
 window.__split = {parseText, get patients(){return patients}, buildText, saveSplit, loadHist, autoAssign, get residents(){return residents}};
 })();

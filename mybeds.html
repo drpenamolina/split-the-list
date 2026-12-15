@@ -202,6 +202,15 @@
   .tc { border: 1px solid var(--line); border-radius: 12px; padding: 8px 6px; text-align: center; min-width: 0; }
   .tc.run { border-color: var(--accent); box-shadow: inset 0 0 0 1px var(--accent); }
   .tc.paused { border-style: dashed; border-color: var(--med); }
+  .tc.done { border-color: var(--on); }
+  .tstat, .fx-status { font-size: 12px; font-weight: 800; letter-spacing: .05em; text-transform: uppercase; color: var(--muted); margin-top: 2px; }
+  .run .tstat, .run .fx-status { color: var(--on); }
+  .paused .tstat, .paused .fx-status { color: var(--med); }
+  .done .tstat, .done .fx-status { color: var(--on); }
+  .dot { font-style: normal; animation: blink 1.2s steps(2, start) infinite; }
+  @keyframes blink { to { visibility: hidden; } }
+  .fx-status { font-size: 22px; margin: 4px 0 0; }
+  .tc.done .clk { color: var(--muted); }
   .tl { font-size: 11px; font-weight: 700; letter-spacing: .05em; color: var(--muted); text-transform: uppercase; }
   .clk { font: 700 30px/1.15 ui-monospace, SFMono-Regular, Menlo, monospace; font-variant-numeric: tabular-nums; margin: 2px 0 6px; }
   .tc.idle .clk { color: var(--muted); opacity: .6; }
@@ -230,7 +239,7 @@
   .fx-main .tl { font-size: 15px; }
   .fx-clock { font: 700 clamp(64px, 13vw, 190px)/1 ui-monospace, SFMono-Regular, Menlo, monospace;
     font-variant-numeric: tabular-nums; letter-spacing: -.02em; margin: 6px 0 12px; }
-  .fx-main.idle .fx-clock { opacity: .35; }
+  .fx-main.idle .fx-clock, .fx-main.done .fx-clock { opacity: .35; }
   .fx-main.paused .fx-clock { color: var(--med); }
   .fx-ctl { display: flex; gap: 10px; justify-content: center; flex-wrap: wrap; }
   .fx-ctl button { font-size: 20px; padding: 10px 22px; border-radius: 14px; }
@@ -245,7 +254,7 @@
   .fx-now .sp { flex: 1; }
   .fx-now button { font-size: 18px; padding: 10px 18px; border-radius: 14px; }
   .fx-cols { display: grid; gap: 14px; }
-  @media (min-width: 900px) { .fx-cols { grid-template-columns: 1.3fr 1fr 1fr; align-items: start; } }
+  @media (min-width: 900px) { .fx-cols { grid-template-columns: 1fr 1fr; align-items: start; } }
   .fx-cols .panel { margin: 0; }
   .laps { display: flex; flex-wrap: wrap; gap: 6px; }
   .laps span { border: 1px solid var(--line); border-radius: 10px; padding: 4px 9px; font-size: 15px; }
@@ -420,15 +429,10 @@
       var t = times_(cell_('Active', row, TIMES_COL));
       if (value === true) t[key] = Date.now(); else delete t[key];
       set_('Active', row, TIMES_COL, JSON.stringify(t));
-      var all = timers_(), col = BED_KEYS.indexOf(key);
-      if (value === true && all[key] && db.Active.every(function (r) { return r[col] === true; })) {
-        finishTimer_(all, key, Date.now());
-        saveTimers_(all);
-      }
     });
   }
 
-  // ---------- timers (same as Code.gs) ----------
+  // ---------- timers (same as Code.gs): plain stopwatches, saved with the number of beds ----------
   function timers_() {
     try { var t = JSON.parse(db.props.timers || '{}'); return t && typeof t === 'object' ? t : {}; } catch (e) { return {}; }
   }
@@ -442,16 +446,6 @@
     });
     return Math.max(0, ms);
   }
-  function timerLaps_(key, t, end) {
-    var col = BED_KEYS.indexOf(key), marks = [];
-    db.Active.forEach(function (r) {
-      var m = Number(times_(r[TIMES_COL - 1])[key]);
-      if (r[col] === true && m >= t.start && m <= end) marks.push({ room: String(r[1]), t: m });
-    });
-    marks.sort(function (a, b) { return a.t - b.t; });
-    var prev = t.start;
-    return marks.map(function (m) { var s = Math.round(activeMs_(t, prev, m.t) / 1000); prev = m.t; return [m.room, s]; });
-  }
   function ymd_(ms) {
     var d = new Date(ms);
     return d.getFullYear() + '-' + ('0' + (d.getMonth() + 1)).slice(-2) + '-' + ('0' + d.getDate()).slice(-2);
@@ -461,24 +455,22 @@
     var t = all[key];
     if (!t) return;
     delete all[key];
-    var laps = timerLaps_(key, t, end);
-    if (!laps.length) return;
     var act = activeMs_(t, t.start, end);
+    if (act < 30000) return;
     append_('Timers', [ymd_(t.start), TIMER_KEYS[key], hm_(t.start), hm_(end),
-      Math.round(act / 6000) / 10, Math.round((end - t.start - act) / 6000) / 10, laps.length, JSON.stringify(laps)]);
+      Math.round(act / 6000) / 10, Math.round((end - t.start - act) / 6000) / 10, db.Active.length, '']);
   }
   function timerLog_() {
     var from = ymd_(Date.now() - TIMER_DAYS * 864e5), keyOf = { Prechart: 'prechart', Notes: 'note' };
     return db.Timers.map(function (r) {
       var laps = []; try { laps = JSON.parse(r[7] || '[]'); } catch (e) {}
       return { date: str_(r[0]), key: keyOf[r[1]] || 'prechart', min: Number(r[4]) || 0, pts: Number(r[6]) || 0, laps: laps };
-    }).filter(function (x) { return x.date >= from && x.pts > 0; });
+    }).filter(function (x) { return x.date >= from && x.min > 0; });
   }
   function timerStart(key) {
     if (!TIMER_KEYS[key]) throw new Error('Unknown timer: ' + key);
     return withLock_(function () {
       var all = timers_(), now = Date.now();
-      Object.keys(all).forEach(function (k) { if (k !== key && timerOn_(all[k])) all[k].pauses.push([now, null]); });
       if (!all[key]) all[key] = { start: now, pauses: [] };
       else if (!timerOn_(all[key])) all[key].pauses[all[key].pauses.length - 1][1] = now;
       saveTimers_(all);
@@ -596,13 +588,7 @@
       // History is only read for the last few days (checks) and the calendar: keep about a year.
       if (db.History.length > 20000) db.History = db.History.slice(-20000);
       var all = timers_();
-      Object.keys(all).forEach(function (k) {
-        var t = all[k];
-        if (ymd_(t.start) === today_()) return;
-        var last = Math.max.apply(null, [0].concat(db.Active.map(function (r) { return Number(times_(r[TIMES_COL - 1])[k]) || 0; })
-          .filter(function (m) { return m >= t.start; })));
-        if (last) finishTimer_(all, k, last); else delete all[k];
-      });
+      Object.keys(all).forEach(function (k) { if (ymd_(all[k].start) !== today_()) delete all[k]; });
       saveTimers_(all);
       var marks = [];
       db.Active.forEach(function (r) {
@@ -906,11 +892,12 @@ function renderPace(beds) {
 }
 
 // ---------- Timers (Prechart / Notes) ----------
-// Started by hand; each box of its step checked while it runs closes that patient's lap.
-// The server keeps the running timers (so they survive a reload or another device) and
-// saves each finished one to the Timers tab. Same math as timerLaps_/activeMs_ in Code.gs.
+// Plain stopwatches: ▶ Start, ⏸ Pause, ■ Stop, nothing automatic and nothing tied to the
+// checkboxes. The server keeps the running timers (so they survive a reload or another device)
+// and saves each stopped one to the Timers tab with the number of beds at that moment.
 
-const TK = { prechart: { name: 'Prechart', step: 'Pre' }, note: { name: 'Notes', step: 'Note' } };
+const TK = { prechart: 'Prechart', note: 'Notes' };
+const LONG_MS = 4 * 3600 * 1000;      // "still running?" after this
 let tOff = 0;                         // server clock − this device's clock
 let focusOn = false, fType = 'prechart';
 try { focusOn = localStorage.getItem('focus') === '1'; fType = localStorage.getItem('ftype') === 'note' ? 'note' : 'prechart'; } catch (e) {}
@@ -923,88 +910,81 @@ function tAct(t, a, b) {
   t.pauses.forEach(([p, q]) => { const x = Math.max(p, a), y = Math.min(q == null ? b : q, b); if (y > x) ms -= y - x; });
   return Math.max(0, ms);
 }
-function tLaps(k, t, end) {
-  const m = state.beds.filter(b => b[k] && b.times && Number(b.times[k]) >= t.start && Number(b.times[k]) <= end)
-    .map(b => ({ room: b.room, t: Number(b.times[k]) })).sort((a, b) => a.t - b.t);
-  let prev = t.start;
-  return m.map(x => { const s = Math.round(tAct(t, prev, x.t) / 1000); prev = x.t; return [x.room, s]; });
-}
+const tEl = k => { const t = tRun()[k]; return t ? tAct(t, t.start, nowMs()) : 0; };
 const clock = ms => { const s = Math.floor(ms / 1000), h = Math.floor(s / 3600), m = Math.floor(s % 3600 / 60);
   return (h ? h + ':' + pad(m) : m) + ':' + pad(s % 60); };
 const m1 = x => (Math.round(x * 10) / 10).toFixed(1);
-const lapSum = laps => laps.reduce((a, l) => a + l[1], 0) / 60;
-// Minutes per patient over the last 7 days before today (whole sessions).
+// One entry per day: total minutes, beds (from the last stop that day) and minutes per bed.
+function byDay(k) {
+  const m = {};
+  tLog().filter(x => x.key === k).forEach(x => {
+    const d = m[x.date] = m[x.date] || { date: x.date, min: 0, pts: 0 };
+    d.min += x.min; d.pts = Math.max(d.pts, x.pts);
+  });
+  return Object.values(m).map(d => ({ ...d, mpt: d.pts ? d.min / d.pts : null })).sort((a, b) => b.date.localeCompare(a.date));
+}
+// Minutes per bed over the 7 days before today.
 function avg7(k) {
   const from = addDays(state.today, -7);
-  const xs = tLog().filter(x => x.key === k && x.date >= from && x.date < state.today);
-  const pts = xs.reduce((a, x) => a + x.pts, 0);
-  return pts ? xs.reduce((a, x) => a + x.min, 0) / pts : null;
+  const xs = byDay(k).filter(d => d.date >= from && d.date < state.today && d.pts);
+  const pts = xs.reduce((a, d) => a + d.pts, 0);
+  return pts ? xs.reduce((a, d) => a + d.min, 0) / pts : null;
 }
-// Best day (min/patient) in the last 30 days, days with 3+ patients.
 function bestDay(k) {
   const d = byDay(k).filter(x => x.pts >= 3);
   return d.length ? d.reduce((a, x) => x.mpt < a.mpt ? x : a) : null;
 }
-function byDay(k) {
-  const m = {};
-  tLog().filter(x => x.key === k).forEach(x => {
-    const d = m[x.date] = m[x.date] || { date: x.date, min: 0, pts: 0, laps: [] };
-    d.min += x.min; d.pts += x.pts; d.laps.push(...x.laps);
-  });
-  return Object.values(m).map(d => ({ ...d, mpt: d.min / d.pts })).sort((a, b) => b.date.localeCompare(a.date));
-}
-// "↓ 1.4 faster" against the 7-day average.
 function vs(k, mpt) {
   const a = avg7(k);
-  if (a == null || mpt == null) return a == null ? '' : `7d <b>${m1(a)}</b> m/pt`;
+  if (a == null) return '';
+  if (mpt == null) return `7d avg <b>${m1(a)}</b> min/bed`;
   const d = mpt - a;
   return `7d ${m1(a)} · <span class="${d <= 0 ? 'fast' : 'slow'}">${d <= 0 ? '↓' : '↑'} ${m1(Math.abs(d))}</span>`;
 }
-// What a timer shows: its session now, or else what it saved today.
+// The state a timer is in, in words: RUNNING, PAUSED, DONE (stopped today) or OFF.
 function tInfo(k) {
-  const t = tRun()[k], n = nowMs(), total = state.beds.length, done = state.beds.filter(b => b[k]).length;
+  const t = tRun()[k], today = byDay(k).find(d => d.date === state.today);
   if (t) {
-    const laps = tLaps(k, t, n);
-    return { t, on: tOn(t), laps, pts: laps.length, mpt: laps.length ? lapSum(laps) / laps.length : null, done, total };
+    const on = tOn(t), long = tEl(k) > LONG_MS;
+    return { t, on, long, cls: on ? 'run' : 'paused', status: long ? '⚠ Still running?' : on ? '<i class="dot">●</i> Running' : '⏸ Paused' };
   }
-  const today = byDay(k).find(d => d.date === state.today);
-  return { t: null, laps: today ? today.laps : [], pts: today ? today.pts : 0, mpt: today ? today.mpt : null, today, done, total };
+  return { t: null, today, cls: today ? 'done' : 'idle', status: today ? '✓ Done today' : 'Off' };
 }
 function tStats(k, i) {
-  if (i.t) return `${i.done}/${i.total} ${TK[k].step}${i.mpt != null ? ` · <b>${m1(i.mpt)}</b> m/pt` : ''}`;
-  if (i.today) return `Today ${mins(i.today.min)} · ${i.today.pts} pts · <b>${m1(i.mpt)}</b> m/pt`;
+  if (i.today && !i.t) return `${mins(i.today.min)}${i.today.mpt != null ? ` · ${i.today.pts} beds · <b>${m1(i.today.mpt)}</b> min/bed` : ''}`;
+  if (i.t && i.long) return 'Forgot to stop it? Stop saves it.';
   return '';
 }
 function tButtons(k, i, big) {
-  const L = big ? ` ${TK[k].name}` : '';
+  const L = big ? ` ${TK[k]}` : '';
   if (!i.t) return `<button class="primary" data-act="tstart" data-k="${k}">▶ Start${L}</button>`;
   return (i.on ? `<button data-act="tpause" data-k="${k}">⏸ Pause</button>` : `<button class="primary" data-act="tstart" data-k="${k}">▶ Resume</button>`)
-    + `<button data-act="tstop" data-k="${k}" title="Stop and save">■${big ? ' Stop' : ''}</button>`;
+    + `<button class="${i.long ? 'primary' : ''}" data-act="tstop" data-k="${k}" title="Stop and save">■${big ? ' Stop' : ''}</button>`;
 }
-const tCls = i => !i.t ? 'idle' : i.on ? 'run' : 'paused';
 // Running clocks show hundredths of a second, smaller, after the seconds.
-const tText = k => { const t = tRun()[k]; if (!t) return '--:--';
-  const ms = tAct(t, t.start, nowMs()); return clock(ms) + `<span class="ms">.${pad(Math.floor(ms % 1000 / 10))}</span>`; };
+const tText = k => { if (!tRun()[k]) return '--:--';
+  const ms = tEl(k); return clock(ms) + `<span class="ms">.${pad(Math.floor(ms % 1000 / 10))}</span>`; };
 
 function renderTimers(beds) {
   const box = $('#timer');
   box.hidden = !beds.length && !Object.keys(tRun()).length;
   box.innerHTML = `<div class="ph"><h2>⏱ Timers</h2><span><button class="tlink" data-act="thist">History</button>
       <button class="tlink" data-act="focus">⛶ Focus</button></span></div>
-    <div class="tm">${Object.keys(TK).map(k => { const i = tInfo(k); const v = vs(k, i.mpt); return `
-      <div class="tc ${tCls(i)}"><div class="tl">${TK[k].name}</div>
+    <div class="tm">${Object.keys(TK).map(k => { const i = tInfo(k); const v = vs(k, i.today && !i.t ? i.today.mpt : null); return `
+      <div class="tc ${i.cls}"><div class="tl">${TK[k]}</div>
+        <div class="tstat">${i.status}</div>
         <div class="clk" data-tick="${k}">${tText(k)}</div>
         <div class="tb">${tButtons(k, i)}</div>
-        <div class="ts">${tStats(k, i)}${v ? '<br>' + v : ''}</div></div>`; }).join('')}</div>`;
+        <div class="ts">${[tStats(k, i), v].filter(Boolean).join('<br>')}</div></div>`; }).join('')}</div>`;
   // Phone: a bar that stays on top while a timer runs.
   const k = Object.keys(TK).find(x => tRun()[x] && tOn(tRun()[x])) || Object.keys(TK).find(x => tRun()[x]);
   const bar = $('#tbar');
   bar.hidden = !k;
   if (k) {
     const i = tInfo(k);
-    bar.innerHTML = `<b class="clk" data-tick="${k}">${tText(k)}</b><span>${TK[k].name} · ${i.done}/${i.total}${i.on ? '' : ' · paused'}</span>
+    bar.innerHTML = `<b class="clk" data-tick="${k}">${tText(k)}</b><span>${TK[k]} · ${i.status.replace(/<[^>]+>/g, '')}</span>
       ${i.on ? `<button data-act="tpause" data-k="${k}">⏸</button>` : `<button data-act="tstart" data-k="${k}">▶</button>`}
-      <button data-act="focus">⛶</button>`;
+      <button data-act="tstop" data-k="${k}">■</button><button data-act="focus">⛶</button>`;
   }
   renderFocus();
 }
@@ -1016,55 +996,35 @@ function renderFocus() {
   if (!focusOn) return;
   const runK = Object.keys(TK).find(x => tRun()[x] && tOn(tRun()[x]));
   const k = runK || fType;
-  const i = tInfo(k), n = nowMs();
-  // Next bed for this step: triage then room, skipped ones last.
-  const beds = [...state.beds].sort((a, b) =>
-    RANK[a.triage] - RANK[b.triage] || a.room.localeCompare(b.room, undefined, { numeric: true }));
-  const open = beds.filter(b => !b[k]);
-  const nb = [...open.filter(b => !skipped.has(b.id)), ...open.filter(b => skipped.has(b.id))][0];
-  const best = bestDay(k), v = vs(k, i.mpt);
-  const slow = i.laps.length > 1 ? Math.max(...i.laps.map(l => l[1])) : -1;
+  const i = tInfo(k), best = bestDay(k), v = vs(k, i.today && !i.t ? i.today.mpt : null);
   const due = state.reminders.filter(r => r.due <= state.today).sort((a, b) =>
     a.due.localeCompare(b.due) || a.room.localeCompare(b.room, undefined, { numeric: true }));
-  const days = byDay(k).slice(0, 7), maxM = Math.max(1, ...days.map(d => d.mpt));
+  const days = byDay(k).filter(d => d.mpt != null).slice(0, 7), maxM = Math.max(1, ...days.map(d => d.mpt));
   const complete = state.beds.filter(finished).length;
   box.innerHTML = `
     <div class="fx-top">
-      <div class="fx-tabs">${Object.keys(TK).map(x => `<button data-act="ftype" data-m="${x}" class="${x === k ? 'on' : ''}">${TK[x].name}${tRun()[x] && x !== k ? `<small data-tick="${x}">${tText(x)}</small>` : ''}</button>`).join('')}</div>
+      <div class="fx-tabs">${Object.keys(TK).map(x => `<button data-act="ftype" data-m="${x}" class="${x === k ? 'on' : ''}">${TK[x]}${tRun()[x] && x !== k ? `<small data-tick="${x}">${tText(x)}</small>` : ''}</button>`).join('')}</div>
       <span class="sp"></span>
       <span class="muted">${fmt(state.day)} · ✓ ${complete}/${state.beds.length} complete</span>
       <button data-act="thist">History</button>
       <button data-act="focus">☰ List</button>
     </div>
-    <div class="fx-main ${tCls(i)}">
-      <div class="tl">${TK[k].name}${i.t && !i.on ? ' · paused' : ''}</div>
-      <div class="fx-clock" data-tick="${k}">${tText(k)}</div>
+    <div class="fx-main ${i.cls}">
+      <div class="tl">${TK[k]}</div>
+      <div class="fx-status">${i.status}</div>
+      <div class="fx-clock" data-tick="${k}">${i.t ? tText(k) : i.today ? clock(i.today.min * 60000) : '--:--'}</div>
       <div class="fx-ctl">${tButtons(k, i, true)}</div>
-      <div class="fx-stats">${[
-        `<b>${i.done}/${i.total}</b> ${TK[k].step} done`,
-        i.mpt != null ? `<b>${m1(i.mpt)}</b> min/pt` : '',
-        v, best ? `best ${m1(best.mpt)} (${fmt(best.date)})` : ''].filter(Boolean).join(' · ')}</div>
-    </div>
-    <div class="fx-now">${nb ? `
-      <span class="lbl">NOW</span><span class="room">${esc(nb.room)}</span><span class="tag t-${nb.triage}">${nb.triage}</span>
-      <span class="st">${TK[k].step}</span>${i.t ? `<span class="lap" title="This patient so far" data-lap="${k}"></span>` : ''}
-      <span class="sp"></span>
-      <button class="primary" data-act="toggle" data-id="${nb.id}" data-k="${k}">✓ ${TK[k].step} done</button>
-      <button class="ghost" data-act="skip" data-id="${nb.id}">Skip</button>`
-      : `<span class="st">🎉 All ${TK[k].step} done</span>`}
+      <div class="fx-stats">${[tStats(k, i), v, best ? `best ${m1(best.mpt)} (${fmt(best.date)})` : ''].filter(Boolean).join(' · ')}</div>
     </div>
     <div class="fx-cols">
-      <section class="panel"><h2>${i.t ? 'This session' : 'Today'} · per patient</h2>${i.laps.length
-        ? `<div class="laps">${i.laps.map(([r, sec]) => `<span class="${sec === slow ? 'slowest' : ''}" title="${sec === slow ? 'Slowest' : ''}">${esc(r)} <b>${clock(sec * 1000)}</b></span>`).join('')}</div>`
-        : `<p class="muted">${i.t ? `Each ✓ ${TK[k].step} closes that patient's time.` : `Press ▶ Start when you begin, then check ${TK[k].step} as you finish each patient.`}</p>`}</section>
       <section class="panel"><h2>📌 To do today${due.length ? ' (' + due.length + ')' : ''}</h2>${due.length
         ? due.map(r => `<div class="due ${r.due < state.today ? 'late' : ''}"><span><b>${esc(r.room)}</b> · ${esc(r.text)}</span>
             <button data-act="rdone" data-id="${r.id}">Done</button></div>`).join('')
         : '<p class="muted">Nothing pending.</p>'}</section>
-      <section class="panel"><h2>Last days · min/pt</h2>${days.length ? days.map(d => `
+      <section class="panel"><h2>Last days · min/bed</h2>${days.length ? days.map(d => `
         <div class="hrow ${best && d.date === best.date ? 'best' : ''}"><span>${fmt(d.date)}</span>
           <div class="hbar"><i style="width:${Math.round(d.mpt / maxM * 100)}%"></i></div>
-          <span><b>${m1(d.mpt)}</b> <small>· ${d.pts} pts</small></span></div>`).join('')
+          <span><b>${m1(d.mpt)}</b> <small>· ${mins(d.min)}</small></span></div>`).join('')
         : '<p class="muted">Your days show up here after the first one.</p>'}</section>
     </div>`;
   tick();
@@ -1072,13 +1032,7 @@ function renderFocus() {
 
 function tick() {
   if (!state?.timers) return;
-  document.querySelectorAll('[data-tick]').forEach(el => { el.innerHTML = tText(el.dataset.tick); });
-  document.querySelectorAll('[data-lap]').forEach(el => {
-    const k = el.dataset.lap, t = tRun()[k];
-    if (!t) return;
-    const n = nowMs(), last = Math.max(t.start, ...state.beds.map(b => Number(b.times?.[k]) || 0).filter(m => m >= t.start && m <= n));
-    el.textContent = '⏱ ' + clock(tAct(t, last, n));
-  });
+  document.querySelectorAll('[data-tick]').forEach(el => { if (tRun()[el.dataset.tick]) el.innerHTML = tText(el.dataset.tick); });
 }
 // Every frame while a timer runs (the browser stops this in a hidden tab), else once a second.
 let lastTick = 0;
@@ -1090,7 +1044,6 @@ let lastTick = 0;
 // Local copies of timerStart/timerPause/timerStop, so the screen answers at once.
 function tStart(k) {
   const r = tRun(), n = nowMs();
-  Object.keys(r).forEach(x => { if (x !== k && tOn(r[x])) r[x].pauses.push([n, null]); });
   if (!r[k]) r[k] = { start: n, pauses: [] };
   else if (!tOn(r[k])) r[k].pauses[r[k].pauses.length - 1][1] = n;
   fType = k;
@@ -1103,32 +1056,29 @@ function tPause(k) {
   render();
   call('timerPause', k);
 }
-// Ends a timer here and says how it went (the server saves the same numbers).
-function tFinish(k, auto) {
+function tStop(k) {
   const t = tRun()[k];
   if (!t) return;
-  const n = nowMs(), laps = tLaps(k, t, n);
+  const min = tAct(t, t.start, nowMs()) / 60000, pts = state.beds.length;
   delete tRun()[k];
-  if (!laps.length) { toast(`${TK[k].name} stopped · nothing saved (no ${TK[k].step} checked while it ran)`, 5000); return; }
-  const min = tAct(t, t.start, n) / 60000, mpt = min / laps.length;
-  state.timers.log.push({ date: state.today, key: k, min, pts: laps.length, laps });
-  const a = avg7(k);
-  toast(`${auto ? '🎉 ' : ''}${TK[k].name} done · ${mins(min)} · ${laps.length} pts · ${m1(mpt)} min/pt`
-    + (a != null ? ` (${mpt <= a ? '↓' : '↑'} ${m1(Math.abs(mpt - a))} vs 7d)` : ''), 8000);
+  if (min >= 0.5) {
+    state.timers.log.push({ date: state.today, key: k, min, pts });
+    toast(`${TK[k]} saved · ${mins(min)}${pts ? ` · ${pts} beds · ${m1(min / pts)} min/bed` : ''}`, 6000);
+  } else toast(`${TK[k]} stopped · under 30 s, not saved`);
+  render();
+  call('timerStop', k);
 }
-function tStop(k) { tFinish(k); render(); call('timerStop', k); }
 
 function openTimerHistory() {
   show(`<h2>⏱ Timer history</h2>${Object.keys(TK).map(k => {
-    const days = byDay(k), best = bestDay(k), maxM = Math.max(1, ...days.map(d => d.mpt)), a = avg7(k);
-    return `<h3 style="margin:6px 0 2px">${TK[k].name}${a != null ? ` <small class="muted">· 7d avg ${m1(a)} min/pt</small>` : ''}</h3>` + (days.length ? days.map(d => {
-      const sl = d.laps.length ? d.laps.reduce((x, l) => l[1] > x[1] ? l : x) : null;
-      return `<div class="hrow ${best && d.date === best.date ? 'best' : ''}"><span>${fmt(d.date)}</span>
-        <div class="hbar"><i style="width:${Math.round(d.mpt / maxM * 100)}%"></i></div>
-        <span><b>${m1(d.mpt)}</b> m/pt <small>· ${mins(d.min)} · ${d.pts} pts${sl ? ` · slowest ${esc(sl[0])} ${clock(sl[1] * 1000)}` : ''}</small></span></div>`;
-    }).join('') : '<p class="muted">Nothing yet.</p>');
+    const days = byDay(k), best = bestDay(k), maxM = Math.max(1, ...days.map(d => d.mpt || 0)), a = avg7(k);
+    return `<h3 style="margin:6px 0 2px">${TK[k]}${a != null ? ` <small class="muted">· 7d avg ${m1(a)} min/bed</small>` : ''}</h3>` + (days.length ? days.map(d => `
+      <div class="hrow ${best && d.date === best.date ? 'best' : ''}"><span>${fmt(d.date)}</span>
+        <div class="hbar"><i style="width:${d.mpt != null ? Math.round(d.mpt / maxM * 100) : 0}%"></i></div>
+        <span>${d.mpt != null ? `<b>${m1(d.mpt)}</b> min/bed ` : ''}<small>· ${mins(d.min)}${d.pts ? ` · ${d.pts} beds` : ''}</small></span></div>`).join('')
+      : '<p class="muted">Nothing yet.</p>');
   }).join('')}
-  <p class="muted" style="font-size:13px">Last 30 days. Green = best day (3+ patients). All sessions are in the Timers tab of the sheet.</p>
+  <p class="muted" style="font-size:13px">Last 30 days. Min/bed = total time ÷ beds in My Beds when you pressed Stop. Green = best day (3+ beds). All sessions are in the Timers tab of the sheet.</p>
   <button data-act="close">Close</button>`);
 }
 
@@ -1513,8 +1463,6 @@ document.addEventListener('click', e => {
     b.times = b.times || {};
     if (b[k]) b.times[k] = Date.now(); else delete b.times[k];
     skipped.delete(id);
-    // The last box of a running timer's step stops it (the server does the same).
-    if (b[k] && tRun()[k] && state.beds.every(x => x[k])) tFinish(k, true);
     render();
     call('setField', id, k, b[k]);
   } else if (act === 'rdone') {

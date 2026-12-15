@@ -118,15 +118,10 @@
       var t = times_(cell_('Active', row, TIMES_COL));
       if (value === true) t[key] = Date.now(); else delete t[key];
       set_('Active', row, TIMES_COL, JSON.stringify(t));
-      var all = timers_(), col = BED_KEYS.indexOf(key);
-      if (value === true && all[key] && db.Active.every(function (r) { return r[col] === true; })) {
-        finishTimer_(all, key, Date.now());
-        saveTimers_(all);
-      }
     });
   }
 
-  // ---------- timers (same as Code.gs) ----------
+  // ---------- timers (same as Code.gs): plain stopwatches, saved with the number of beds ----------
   function timers_() {
     try { var t = JSON.parse(db.props.timers || '{}'); return t && typeof t === 'object' ? t : {}; } catch (e) { return {}; }
   }
@@ -140,16 +135,6 @@
     });
     return Math.max(0, ms);
   }
-  function timerLaps_(key, t, end) {
-    var col = BED_KEYS.indexOf(key), marks = [];
-    db.Active.forEach(function (r) {
-      var m = Number(times_(r[TIMES_COL - 1])[key]);
-      if (r[col] === true && m >= t.start && m <= end) marks.push({ room: String(r[1]), t: m });
-    });
-    marks.sort(function (a, b) { return a.t - b.t; });
-    var prev = t.start;
-    return marks.map(function (m) { var s = Math.round(activeMs_(t, prev, m.t) / 1000); prev = m.t; return [m.room, s]; });
-  }
   function ymd_(ms) {
     var d = new Date(ms);
     return d.getFullYear() + '-' + ('0' + (d.getMonth() + 1)).slice(-2) + '-' + ('0' + d.getDate()).slice(-2);
@@ -159,24 +144,22 @@
     var t = all[key];
     if (!t) return;
     delete all[key];
-    var laps = timerLaps_(key, t, end);
-    if (!laps.length) return;
     var act = activeMs_(t, t.start, end);
+    if (act < 30000) return;
     append_('Timers', [ymd_(t.start), TIMER_KEYS[key], hm_(t.start), hm_(end),
-      Math.round(act / 6000) / 10, Math.round((end - t.start - act) / 6000) / 10, laps.length, JSON.stringify(laps)]);
+      Math.round(act / 6000) / 10, Math.round((end - t.start - act) / 6000) / 10, db.Active.length, '']);
   }
   function timerLog_() {
     var from = ymd_(Date.now() - TIMER_DAYS * 864e5), keyOf = { Prechart: 'prechart', Notes: 'note' };
     return db.Timers.map(function (r) {
       var laps = []; try { laps = JSON.parse(r[7] || '[]'); } catch (e) {}
       return { date: str_(r[0]), key: keyOf[r[1]] || 'prechart', min: Number(r[4]) || 0, pts: Number(r[6]) || 0, laps: laps };
-    }).filter(function (x) { return x.date >= from && x.pts > 0; });
+    }).filter(function (x) { return x.date >= from && x.min > 0; });
   }
   function timerStart(key) {
     if (!TIMER_KEYS[key]) throw new Error('Unknown timer: ' + key);
     return withLock_(function () {
       var all = timers_(), now = Date.now();
-      Object.keys(all).forEach(function (k) { if (k !== key && timerOn_(all[k])) all[k].pauses.push([now, null]); });
       if (!all[key]) all[key] = { start: now, pauses: [] };
       else if (!timerOn_(all[key])) all[key].pauses[all[key].pauses.length - 1][1] = now;
       saveTimers_(all);
@@ -294,13 +277,7 @@
       // History is only read for the last few days (checks) and the calendar: keep about a year.
       if (db.History.length > 20000) db.History = db.History.slice(-20000);
       var all = timers_();
-      Object.keys(all).forEach(function (k) {
-        var t = all[k];
-        if (ymd_(t.start) === today_()) return;
-        var last = Math.max.apply(null, [0].concat(db.Active.map(function (r) { return Number(times_(r[TIMES_COL - 1])[k]) || 0; })
-          .filter(function (m) { return m >= t.start; })));
-        if (last) finishTimer_(all, k, last); else delete all[k];
-      });
+      Object.keys(all).forEach(function (k) { if (ymd_(all[k].start) !== today_()) delete all[k]; });
       saveTimers_(all);
       var marks = [];
       db.Active.forEach(function (r) {
