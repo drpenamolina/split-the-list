@@ -46,6 +46,8 @@ def mybeds_fix(out):
     # The rounds-sheet printer is not published here.
     out, n = re.subn(r'\s*<a class="btn" href="<\?= url \?>\?page=print"[^>]*>[^<]*</a>', "", out)
     assert n == 1, "Rounds sheet link not found in My Beds"
+    out, n = re.subn(r"Saved to your sheet\.", "Saved in this browser.", out)
+    assert n == 1, "Day-off hint not found in My Beds"
     shim = (here / "local-store.js").read_text()
     i = out.index("<script>")
     out = out[:i] + "<script>\n" + shim + "</script>\n" + out[i:]

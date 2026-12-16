@@ -70,6 +70,19 @@
   #summary .c-done { color: var(--on); font-weight: 700; }
   #summary .c-left { color: var(--med); font-weight: 700; }
   #summary .c-all { color: var(--on); font-weight: 700; }
+  .offchip { border-radius: 99px; padding: 5px 12px; font-size: 14px; }
+  .offchip b { font-weight: 700; }
+  .offchip small { color: var(--med); font-weight: 600; }
+  .offchip.unset { border-style: dashed; color: var(--muted); }
+  .offchip.today { background: var(--on); border-color: var(--on); color: #fff; font-weight: 700; }
+  .offwk { margin: 10px 0 4px; }
+  .offwk h3 { margin-bottom: 6px !important; }
+  .offdays { display: grid; grid-template-columns: repeat(7, 1fr); gap: 6px; }
+  .offdays button { padding: 8px 0; display: flex; flex-direction: column; align-items: center; gap: 2px; font-size: 13px; line-height: 1.1; }
+  .offdays button b { font-size: 16px; }
+  .offdays button.on { background: var(--on); border-color: var(--on); color: #fff; }
+  .offdays button.now { outline: 2px solid var(--accent); outline-offset: 1px; }
+  .offdays button:disabled { opacity: .35; }
   .primary { background: var(--accent); border-color: var(--accent); color: #fff; font-weight: 600; }
 
   .banner { background: var(--card); border: 1px solid var(--accent); border-radius: 12px;
@@ -276,6 +289,7 @@
 <div class="wrap">
   <header>
     <h1 id="date">My Beds</h1>
+    <button id="off" class="offchip" data-act="dayoff" title="Your days off" hidden></button>
     <div class="mode" id="modeSel" title="Floor: D/C + discharge summary · Consult: Sign off + sign-off note">
       <button data-act="setmode" data-m="floor">Floor</button><button data-act="setmode" data-m="consult">Consult</button>
     </div>
@@ -393,7 +407,23 @@
     var day = db.props.day || today_();
     var mode = MODES.indexOf(db.props.mode) >= 0 ? db.props.mode : 'floor';
     return { today: today_(), day: day, mode: mode, beds: beds, reminders: reminders, history: history_(beds), pace: paceDays_(),
-      timers: { run: timers_(), log: timerLog_(), now: Date.now() } };
+      timers: { run: timers_(), log: timerLog_(), now: Date.now() }, daysOff: daysOff_() };
+  }
+
+  // ---------- days off (mirrors Code.gs) ----------
+  function daysOff_() {
+    var d = [];
+    try { d = JSON.parse(db.props.daysoff || '[]'); } catch (e) {}
+    var t = today_();
+    return Array.isArray(d) ? d.filter(function (x) { return typeof x === 'string' && x >= t; }) : [];
+  }
+  function setDayOff(date, on) {
+    if (!/^\d{4}-\d{2}-\d{2}$/.test(String(date))) throw new Error('Bad date');
+    return withLock_(function () {
+      var d = daysOff_().filter(function (x) { return x !== date; });
+      if (on && date >= today_()) d.push(date);
+      db.props.daysoff = JSON.stringify(d.sort().slice(0, 60));
+    });
   }
   function history_(beds) {
     var ids = {}; beds.forEach(function (b) { ids[b.id] = 1; });
@@ -621,7 +651,7 @@
   var API = { getState: getState, addBed: addBed, setField: setField, updateBed: updateBed, setDcPending: setDcPending,
     discharge: discharge, setMode: setMode, restoreBed: restoreBed, deleteBed: deleteBed, getArchive: getArchive, getCalendar: getCalendar,
     newDay: newDay, addReminder: addReminder, completeReminder: completeReminder,
-    timerStart: timerStart, timerPause: timerPause, timerStop: timerStop };
+    timerStart: timerStart, timerPause: timerPause, timerStop: timerStop, setDayOff: setDayOff };
 
   // google.script.run.withSuccessHandler(ok).withFailureHandler(fail).fn(args): answered a moment
   // later, like the real thing, so the page code runs unchanged.
@@ -768,6 +798,7 @@ function render() {
   const red = beds.filter(b => b.triage === 'Red').length;
 
   $('#date').textContent = fmt(state.day);
+  renderOff();
   $('#pfill').style.width = beds.length ? `${Math.round(complete / beds.length * 100)}%` : '0';
   $('#summary').innerHTML = !beds.length ? 'No beds'
     : !left ? `<span class="c-all">🎉 All ${beds.length} complete!</span>`
@@ -1080,6 +1111,58 @@ function openTimerHistory() {
   }).join('')}
   <p class="muted" style="font-size:13px">Last 30 days. Min/bed = total time ÷ beds in My Beds when you pressed Stop. Green = best day (3+ beds). All sessions are in the Timers tab of the sheet.</p>
   <button data-act="close">Close</button>`);
+}
+
+// ---------- Day off ----------
+// One (sometimes two) days off a week, picked each week. Stored as 'yyyy-MM-dd' in the sheet.
+
+const dPlus = (d, n) => new Date(d.getFullYear(), d.getMonth(), d.getDate() + n);
+const monday = d => dPlus(d, -((d.getDay() + 6) % 7));
+const offList = () => (state.daysOff || []).filter(x => x >= state.today).sort();
+
+function renderOff() {
+  const el = $('#off');
+  if (!state.today) return;
+  const list = offList(), t = parse(state.today);
+  const nextWk = monday(dPlus(t, 7)), nextEnd = iso(dPlus(nextWk, 6));
+  const nextSet = list.some(x => x >= iso(nextWk) && x <= nextEnd);
+  const nudge = nextSet ? '' : ' <small>· next week not set</small>';
+  el.hidden = false;
+  el.className = 'offchip';
+  if (list[0] === state.today) {
+    el.classList.add('today');
+    el.innerHTML = '🌴 Today is your day off';
+  } else if (list.length) {
+    const n = Math.round((parse(list[0]) - t) / 864e5);
+    el.innerHTML = `🌴 Next day off: <b>${fmt(list[0])}</b> · ${n === 1 ? 'tomorrow' : 'in ' + n + ' days'}${nudge}`;
+  } else {
+    el.classList.add('unset');
+    el.innerHTML = '🌴 Day off: not set';
+  }
+  if (!$('#modal').hidden && $('#sheet .offwk')) openDayOff();
+}
+
+function openDayOff() {
+  const t = parse(state.today), on = new Set(offList());
+  const week = (start, label) => `<div class="offwk"><h3>${label} · ${fmt(iso(start)).replace(/^\w+, /, '')}</h3><div class="offdays">${
+    [0, 1, 2, 3, 4, 5, 6].map(i => {
+      const d = dPlus(start, i), k = iso(d);
+      return `<button data-act="offday" data-m="${k}" class="${on.has(k) ? 'on' : ''} ${k === state.today ? 'now' : ''}" ${k < state.today ? 'disabled' : ''}>
+        <span>${d.toLocaleDateString('en-US', { weekday: 'short' })}</span><b>${d.getDate()}</b></button>`;
+    }).join('')}</div></div>`;
+  show(`<h2>🌴 Days off</h2>
+    <p class="muted" style="font-size:13px;margin:4px 0 0">Tap a day to mark it off, tap again to clear. Saved in this browser.</p>
+    ${week(monday(t), 'This week')}${week(monday(dPlus(t, 7)), 'Next week')}
+    <button class="primary" data-act="close">Done</button>`);
+}
+
+function toggleOff(k) {
+  const set = new Set(state.daysOff || []);
+  const on = !set.has(k);
+  on ? set.add(k) : set.delete(k);
+  state.daysOff = [...set].sort();
+  renderOff();
+  call('setDayOff', k, on);
 }
 
 function openAddTodo(id) {
@@ -1504,6 +1587,8 @@ document.addEventListener('click', e => {
   else if (act === 'tpause') tPause(k);
   else if (act === 'tstop') tStop(k);
   else if (act === 'thist') openTimerHistory();
+  else if (act === 'dayoff') openDayOff();
+  else if (act === 'offday') toggleOff(el.dataset.m);
   else if (act === 'focus') {
     focusOn = !focusOn;
     try { localStorage.setItem('focus', focusOn ? '1' : '0'); } catch (e) {}

@@ -82,7 +82,23 @@
     var day = db.props.day || today_();
     var mode = MODES.indexOf(db.props.mode) >= 0 ? db.props.mode : 'floor';
     return { today: today_(), day: day, mode: mode, beds: beds, reminders: reminders, history: history_(beds), pace: paceDays_(),
-      timers: { run: timers_(), log: timerLog_(), now: Date.now() } };
+      timers: { run: timers_(), log: timerLog_(), now: Date.now() }, daysOff: daysOff_() };
+  }
+
+  // ---------- days off (mirrors Code.gs) ----------
+  function daysOff_() {
+    var d = [];
+    try { d = JSON.parse(db.props.daysoff || '[]'); } catch (e) {}
+    var t = today_();
+    return Array.isArray(d) ? d.filter(function (x) { return typeof x === 'string' && x >= t; }) : [];
+  }
+  function setDayOff(date, on) {
+    if (!/^\d{4}-\d{2}-\d{2}$/.test(String(date))) throw new Error('Bad date');
+    return withLock_(function () {
+      var d = daysOff_().filter(function (x) { return x !== date; });
+      if (on && date >= today_()) d.push(date);
+      db.props.daysoff = JSON.stringify(d.sort().slice(0, 60));
+    });
   }
   function history_(beds) {
     var ids = {}; beds.forEach(function (b) { ids[b.id] = 1; });
@@ -310,7 +326,7 @@
   var API = { getState: getState, addBed: addBed, setField: setField, updateBed: updateBed, setDcPending: setDcPending,
     discharge: discharge, setMode: setMode, restoreBed: restoreBed, deleteBed: deleteBed, getArchive: getArchive, getCalendar: getCalendar,
     newDay: newDay, addReminder: addReminder, completeReminder: completeReminder,
-    timerStart: timerStart, timerPause: timerPause, timerStop: timerStop };
+    timerStart: timerStart, timerPause: timerPause, timerStop: timerStop, setDayOff: setDayOff };
 
   // google.script.run.withSuccessHandler(ok).withFailureHandler(fail).fn(args): answered a moment
   // later, like the real thing, so the page code runs unchanged.
