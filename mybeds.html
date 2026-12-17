@@ -30,6 +30,18 @@
     border-radius: 10px; padding: 10px 12px; width: 100%; }
   a.btn { font: inherit; color: inherit; text-decoration: none; border: 1px solid var(--line);
     background: var(--card); border-radius: 10px; padding: 8px 12px; }
+  .more { position: relative; }
+  .more summary { list-style: none; cursor: pointer; display: inline-block; user-select: none;
+    border: 1px solid var(--line); background: var(--card); border-radius: 10px; padding: 8px 12px; }
+  .more summary::-webkit-details-marker { display: none; }
+  .more[open] summary { background: var(--line); }
+  .more .menu { position: absolute; right: 0; top: calc(100% + 6px); z-index: 9; min-width: 180px;
+    background: var(--card); border: 1px solid var(--line); border-radius: 12px; padding: 6px;
+    box-shadow: 0 8px 24px rgba(0,0,0,.18); display: flex; flex-direction: column; }
+  .more.toleft .menu { right: auto; left: 0; }
+  .more .menu > * { border: 0; background: none; text-align: left; padding: 9px 12px; border-radius: 8px;
+    color: inherit; text-decoration: none; font: inherit; }
+  .more .menu > *:hover { background: var(--bg); }
   .wrap { max-width: 1360px; margin: 0 auto; padding: 16px; }
   /* Beds on the left, the "Today" panel (Next · Pace · To do) on the right; stacked on a phone, panel first. */
   .layout { display: grid; gap: 12px; }
@@ -296,11 +308,16 @@
     <div id="progress"><div class="pbar"><i id="pfill"></i></div><span id="summary">Loading…</span></div>
     <button id="filter" data-act="filter">To do only</button>
     <button data-act="copynotes" title="Copy bed numbers and notes">📋 Copy notes</button>
-    <button data-act="calendar">Calendar</button>
-    <button data-act="archive">Archive</button>
     <button data-act="newday">New day</button>
     <a class="btn" href="./" target="_blank" rel="noopener">👥 Split patients</a>
-    <a class="btn" href="clean.html" target="_blank" rel="noopener" title="Clean list" aria-label="Clean list">📝</a>
+    <details class="more" id="more">
+      <summary>⋯ More</summary>
+      <div class="menu">
+        <a href="clean.html" target="_blank" rel="noopener">📝 Clean list</a>
+        <button data-act="archive">🗄 Archive</button>
+        <button data-act="calendar">📅 Calendar</button>
+      </div>
+    </details>
     <button class="primary" data-act="add">+ Add bed</button>
   </header>
   <div class="banner" id="banner" hidden>
@@ -1536,6 +1553,9 @@ function openNewDay() {
 // ---------- Events ----------
 
 document.addEventListener('click', e => {
+  // The ⋯ More menu closes on any click outside its own toggle (picking an item still runs it).
+  const more = $('#more');
+  if (more.open && !e.target.closest('#more > summary')) more.open = false;
   if (e.target.id === 'modal') return closeModal();
   const el = e.target.closest('[data-act]');
   if (!el) return;
@@ -1613,6 +1633,11 @@ document.addEventListener('click', e => {
 });
 
 // Inline note: saves on Enter or when the field loses focus.
+// Open the ⋯ More menu toward whichever side has room (left edge on a phone).
+$('#more').addEventListener('toggle', e => {
+  const m = e.target;
+  if (m.open) m.classList.toggle('toleft', m.getBoundingClientRect().right < 200);
+});
 document.addEventListener('keydown', e => {
   if (e.key === 'Enter' && e.target.classList.contains('note')) e.target.blur();
 });
