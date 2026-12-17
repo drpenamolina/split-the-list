@@ -133,6 +133,12 @@ body.compact .card .actions .ghost{padding:2px 4px}
 .toast.show{opacity:1}
 dialog{border:1px solid var(--line);border-radius:12px;background:var(--panel);color:var(--ink);padding:16px;width:min(360px,92vw)}
 dialog::backdrop{background:rgba(0,0,0,.35)}
+#paperDlg{width:min(520px,94vw)}
+#paperDlg .paper-steps{margin:8px 0;padding-left:20px;font-size:13.5px;line-height:1.5}
+#paperDlg .paper-steps li{margin:4px 0}
+#paperDlg .paper-steps button{padding:2px 8px;font-size:12.5px}
+#paperDlg textarea{width:100%;height:160px;font:12.5px/1.4 Menlo,Consolas,monospace;padding:8px;border:1px solid var(--line);border-radius:7px;background:var(--bg);color:var(--ink)}
+#paperDlg .paper-note{font-size:12px;color:var(--muted);margin:6px 0 10px}
 dialog label{display:block;font-size:12px;color:var(--muted);margin:8px 0 3px}
 dialog input{width:100%;padding:7px 9px;border:1px solid var(--line);border-radius:7px;font:inherit;background:var(--bg);color:var(--ink)}
 .settings{display:flex;gap:14px;flex-wrap:wrap;align-items:center}
@@ -1332,6 +1338,7 @@ return {compareLists:compareLists,changesLine:changesLine,pdfLines:pdfLines,pars
   <symbol id="i-sliders" viewBox="0 0 24 24"><line x1="21" x2="14" y1="4" y2="4"/><line x1="10" x2="3" y1="4" y2="4"/><line x1="21" x2="12" y1="12" y2="12"/><line x1="8" x2="3" y1="12" y2="12"/><line x1="21" x2="16" y1="20" y2="20"/><line x1="12" x2="3" y1="20" y2="20"/><line x1="14" x2="14" y1="2" y2="6"/><line x1="8" x2="8" y1="10" y2="14"/><line x1="16" x2="16" y1="18" y2="22"/></symbol>
   <symbol id="i-printer" viewBox="0 0 24 24"><path d="M6 18H4a2 2 0 0 1-2-2v-5a2 2 0 0 1 2-2h16a2 2 0 0 1 2 2v5a2 2 0 0 1-2 2h-2"/><path d="M6 9V3a1 1 0 0 1 1-1h10a1 1 0 0 1 1 1v6"/><rect x="6" y="14" width="12" height="8" rx="1"/></symbol>
   <symbol id="i-noprint" viewBox="0 0 24 24"><path d="M6 18H4a2 2 0 0 1-2-2v-5a2 2 0 0 1 2-2h16a2 2 0 0 1 2 2v5a2 2 0 0 1-2 2h-2"/><path d="M6 9V3a1 1 0 0 1 1-1h10a1 1 0 0 1 1 1v6"/><rect x="6" y="14" width="12" height="8" rx="1"/><path d="M2 2l20 20"/></symbol>
+  <symbol id="i-camera" viewBox="0 0 24 24"><path d="M14.5 4h-5L7 7H4a2 2 0 0 0-2 2v9a2 2 0 0 0 2 2h16a2 2 0 0 0 2-2V9a2 2 0 0 0-2-2h-3l-2.5-3z"/><circle cx="12" cy="13" r="3"/></symbol>
   <symbol id="i-copy" viewBox="0 0 24 24"><rect width="14" height="14" x="8" y="8" rx="2"/><path d="M4 16c-1.1 0-2-.9-2-2V4c0-1.1.9-2 2-2h10c1.1 0 2 .9 2 2"/></symbol>
   <symbol id="i-list" viewBox="0 0 24 24"><line x1="8" x2="21" y1="6" y2="6"/><line x1="8" x2="21" y1="12" y2="12"/><line x1="8" x2="21" y1="18" y2="18"/><line x1="3" x2="3.01" y1="6" y2="6"/><line x1="3" x2="3.01" y1="12" y2="12"/><line x1="3" x2="3.01" y1="18" y2="18"/></symbol>
   <symbol id="i-userplus" viewBox="0 0 24 24"><path d="M16 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2"/><circle cx="9" cy="7" r="4"/><line x1="19" x2="19" y1="8" y2="14"/><line x1="22" x2="16" y1="11" y2="11"/></symbol>
@@ -1371,6 +1378,7 @@ return {compareLists:compareLists,changesLine:changesLine,pdfLines:pdfLines,pars
       <div class="sb">
         <button id="pdfBtn" title="Read the census PDF directly (more reliable than copy-paste)"><svg class="i" aria-hidden="true"><use href="#i-upload"/></svg> Upload PDF</button>
         <input type="file" id="pdfFile" accept="application/pdf,.pdf" hidden>
+        <button id="paperBtn" title="A list on paper: photo → Copilot with a ready prompt → paste the answer here"><svg class="i" aria-hidden="true"><use href="#i-camera"/></svg> Paper list</button>
       </div>
     </div>
     <div class="step" id="step2">
@@ -1443,6 +1451,22 @@ return {compareLists:compareLists,changesLine:changesLine,pdfLines:pdfLines,pars
     <div class="row" style="justify-content:space-between">
       <button value="delete" id="delBtn" style="color:var(--danger)">Delete</button>
       <span><button value="cancel">Cancel</button> <button value="ok" class="primary">Save</button></span>
+    </div>
+  </form>
+</dialog>
+
+<dialog id="paperDlg">
+  <form method="dialog">
+    <strong>Paper list</strong>
+    <ol class="paper-steps">
+      <li>Take a clear photo of the list: flat, good light, the whole page.</li>
+      <li><button type="button" id="paperCopy"><svg class="i" aria-hidden="true"><use href="#i-copy"/></svg> Copy prompt</button> then open <b>Copilot</b> (your hospital account), paste it and attach the photo.</li>
+      <li>Copy Copilot's answer and paste it here:</li>
+    </ol>
+    <textarea id="paperRaw" placeholder="412-A | DOE, JOHN | 67 | M | CHF exacerbation"></textarea>
+    <div class="paper-note">Check the cards against the paper: anything Copilot could not read comes in orange.</div>
+    <div class="row" style="justify-content:flex-end">
+      <button value="cancel">Cancel</button> <button value="ok" class="primary" id="paperGo">Make cards</button>
     </div>
   </form>
 </dialog>
@@ -1611,8 +1635,45 @@ function parseReport(text){
   return recs;
 }
 
+// Paper list read by Copilot from a photo (PAPER_PROMPT): "ROOM | LAST, FIRST | AGE | SEX | DX",
+// one patient per line, "?" where it could not read, then "TOTAL: n". Markdown table rows
+// (leading/trailing |, --- separators, a header row) are accepted too.
+const PAPER_PROMPT = `Read the photo of this patient list. Write ONE line per patient, in the same order as on the paper, in exactly this format:
+ROOM | LAST, FIRST | AGE | SEX | DIAGNOSIS
+
+Rules:
+- Copy only what is on the paper. Do not guess, complete or invent anything.
+- If a field is missing or you cannot read it clearly, write ? in that field.
+- ROOM exactly as written (for example 412-A). AGE as a number only. SEX as M or F.
+- NAME in capital letters, last name first, then a comma, then the first name.
+- DIAGNOSIS short, as written on the paper.
+- No title, no header row, no table, no bullets, no notes before or after.
+- After the last patient, write one more line: TOTAL: <number of patients>`;
+function parsePaper(text){
+  const lines = text.split(/\r?\n/).map(l=>l.trim()).filter(Boolean);
+  const piped = lines.filter(l=>(l.match(/\|/g)||[]).length>=2);
+  if(!piped.length || piped.length < lines.filter(l=>!/^(TOTAL|```)/i.test(l)).length/2) return null;
+  const tot = text.match(/^\s*\**TOTAL\**\s*:?\s*(\d+)/im);
+  const val = x => { x = clean(x||"").replace(/^\*+|\*+$/g,""); return /^[?¿]+$|^(n\/?a|unknown|illegible)$/i.test(x) ? "" : x; };
+  const recs = [];
+  for(const l of piped){
+    const f = l.replace(/^\|/,"").replace(/\|$/,"").split("|").map(val);
+    if(f.every(x=>/^:?-{2,}:?$/.test(x)||!x)) continue;                       // --- separator
+    if(/^(room|bed|rm)$/i.test(f[0]) || /^name$/i.test(f[1]||"")) continue;   // header row
+    const [bed="", name="", age="", sex="", ...dx] = f;
+    const a = parseInt(age,10), sx = sex.toUpperCase();
+    if(!bed && !name) continue;
+    recs.push({ bed: bed?normBed(bed):"", name: name?titleName(name):"", age: a>=0&&a<=115?a:null,
+      sex: /^M/.test(sx)?"M":/^F/.test(sx)?"F":"", dx: clean(dx.filter(Boolean).join(" · ")) });
+  }
+  lastExpected = tot ? +tot[1] : null;
+  return recs;
+}
+
 function parseText(text){
   lastExpected = null;
+  const paper = parsePaper(text);
+  if(paper && paper.length) return paper;
   if(looksLikeReport(text)){ const r = parseReport(text); if(r.length) return r; }
   const lines = text.split(/\r?\n/);
   const recs = [];
@@ -1925,7 +1986,7 @@ function addPatients(recs){
       Object.assign(back,{bed:r.bed,name:r.name||back.name,age:r.age??back.age,sex:r.sex||back.sex,unit:r.unit||back.unit,adm:r.adm??null});
       delete back.restored; delete back.ini; added++; continue;
     }
-    patients.push({id:"p"+(uid++),bed:r.bed||"",name:r.name||"",age:r.age??null,sex:r.sex||"",unit:r.unit||"",adm:r.adm??null,owner:POOL,tags:{n:false,d:false,c:false}});
+    patients.push({id:"p"+(uid++),bed:r.bed||"",name:r.name||"",age:r.age??null,sex:r.sex||"",unit:r.unit||"",adm:r.adm??null,owner:POOL,tags:{n:false,d:false,c:false},...(r.dx?{info:{dx:r.dx}}:{})});
     added++;
   }
   return added;
@@ -2290,6 +2351,16 @@ document.addEventListener("drop", e=>{
   if(fs.length){ e.preventDefault(); loadPrechart(fs); }
 });
 $("#pdfBtn").onclick = () => $("#pdfFile").click();
+$("#paperBtn").onclick = () => { $("#paperRaw").value = ""; $("#paperDlg").showModal(); };
+$("#paperCopy").onclick = () => toClipboard(PAPER_PROMPT, "Prompt copied ✓ — paste it in Copilot with the photo");
+$("#paperDlg").addEventListener("close", () => {
+  const txt = $("#paperRaw").value;
+  if($("#paperDlg").returnValue !== "ok" || !txt.trim()) return;
+  loadOpen = false;
+  const before = new Set(patients.map(p=>p.id));
+  runRecs(parseText(txt), txt);
+  markChanges("census", patients.filter(p=>!before.has(p.id)).map(p=>p.id));
+});
 $("#drop").onclick = () => $("#pdfFile").click();
 $("#pdfFile").onchange = e => { loadOpen=false; readPdf(e.target.files[0]); e.target.value=""; };
 $("#drop").addEventListener("dragover", e=>{ if([...e.dataTransfer.types].includes("Files")){ e.preventDefault(); $("#drop").classList.add("over"); } });
