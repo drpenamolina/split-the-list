@@ -155,6 +155,21 @@ label{font-size:14px;color:var(--muted)}
 .rp-wlab .rp-fb{height:44px}
 .rp-wlab .rp-fbs{gap:6px;margin:1px 0}
 .rp-wlab .rp-ol{font-size:7pt;max-height:6.3em}
+/* Team 1: landscape, 3 per sheet, columns in presentation order
+   Name+PMHx | CC+Adm Dx | Overnight+Subjective | Objective | Labs+Imaging | Plan */
+.rp-tm .rp-wrow,.rp-tm .rp-wh{grid-template-columns:1.3fr 1.1fr 1.1fr 1.4fr 2.85fr 1.9fr}
+.rp-tm .rp-lbl{margin-top:3px}
+.rp-tm .rp-lbl:first-child,.rp-tm .rp-wtop+.rp-lbl{margin-top:0}
+.rp-rule{flex:1 1 0;min-height:15px;background:repeating-linear-gradient(to bottom,transparent 0 14px,#ccc 14px 15px);-webkit-print-color-adjust:exact;print-color-adjust:exact}
+.rp-tm .rp-nm{font-size:10pt;line-height:1.15}
+.rp-tm .rp-meta{margin-top:1px}
+.rp-tm .rp-flag{align-self:flex-start;margin-top:2px}
+.rp-tm .rp-tcc{font-size:8pt;line-height:1.2;font-style:italic}
+.rp-tm .rp-tdx{font-size:8pt;line-height:1.2}
+.rp-tm .rp-s{font-size:7.5pt;margin:1px 0}
+.rp-tm .rp-wlab .rp-fbs{margin:1px 0}
+.rp-tm .rp-tpl{font-size:8pt;line-height:1.2;overflow:hidden;flex:0 1 auto;min-height:0}
+.rp-tm .rp-tpl>div{border-bottom:1px solid #ccc;padding:1px 0 2px}
 /* AI summary text (Dx / PMH / Meds / Imaging) printed into the blank lines */
 .rp-pl.rp-fl,.rp-ln.rp-fl{color:#111;font-size:7.5pt;padding-top:2px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .rp-ai{font-size:7.5pt;line-height:1.25;color:#111;overflow:hidden}
@@ -948,6 +963,42 @@ function wideRow(p){
     '<div class="rp-wlab">'+lab+'</div><div>'+imgCol+'</div><div>'+todos(p,7)+'</div></div>';
 }
 var WIDE_HEAD='<div class="rp-wh"><div>Demographics</div><div>PMHx</div><div>Dx</div><div>Labs</div><div>Images</div><div>Pending</div></div>';
+// Team 1: the same data as Landscape, laid out in the order one attending likes it presented:
+// name, pertinent PMHx, CC, admission Dx, overnight, subjective, objective (VS + PE), labs and
+// imaging, plan. Blank ruled space fills whatever the AI and labs leave empty.
+var RULE='<div class="rp-rule"></div>';
+function teamRow(p){
+  var ai=p&&p.ai,pc=p&&p.pc,c1,c2,c3,c4,c5,c6;
+  if(p){
+    var meta=[esc(p.age)+' '+esc(p.sex)+(losLabel(p.adm)?' · <b>'+losLabel(p.adm)+'</b>':''),p.att?'Dr. '+esc(p.att):''].filter(Boolean).join(' · ');
+    c1='<div class="rp-wtop"><span class="rp-room">'+esc(p.room)+'</span>'+WCHK+'</div><span class="rp-nm">'+esc(p.name)+'</span>'+
+      '<span class="rp-meta">'+meta+'</span>'+(p.flag?'<span class="rp-flag">'+esc(p.flag)+'</span>':'')+
+      '<div class="rp-lbl">PMHx'+oldMark(ai,"pmh")+'</div>'+(ai&&ai.pmh?'<div class="rp-wtxt rp-c4">'+esc(ai.pmh)+'</div>':'')+RULE;
+  }else c1='<div class="rp-wtop"><span class="rp-room rp-blank">&nbsp;</span>'+WCHK+'</div><div class="rp-ln"></div><div class="rp-lbl">PMHx</div>'+RULE;
+  c2='<div class="rp-lbl">CC'+oldMark(ai,"why")+'</div>'+(ai&&ai.why?'<div class="rp-tcc rp-c4">'+esc(ai.why)+'</div>':LN+LN)+
+    '<div class="rp-lbl">ADMISSION DX</div>'+(p&&p.dx?'<div class="rp-tdx rp-c4">'+esc(p.dx)+'</div>':'')+RULE;
+  c3='<div class="rp-lbl">OVERNIGHT</div>'+LN+LN+LN+
+    '<div class="rp-lbl">SUBJECTIVE</div><div class="rp-s"><span class="rp-bx"></span>BM <span class="rp-bx"></span>Urine</div><div class="rp-s">Pain ___ &nbsp;O₂ _____</div>'+RULE;
+  var vs,lab;
+  if(pc){
+    var lt=labTime(pc),today=new Date();today.setHours(0,0,0,0);
+    var stale=pc.run&&pc.run.getTime()<today.getTime()?' <b>⚠ PDF from '+md(pc.run)+'</b>':'';
+    var io=ioLine(pc),ol=otherLabs(pc,170);
+    vs='<div class="rp-vs">'+(vitalsHtml(pc)||'BP ____ HR ___ RR ___ SpO₂ ___ T ___')+'</div>'+io;
+    lab='<div class="rp-fbs">'+cbcSvg(pc)+bmpSvg(pc)+'</div>'+(ol?'<div class="rp-ol">'+ol+'</div>':'')+
+      '<div class="rp-src">Meditech'+(lt?' · labs '+md(lt)+' '+hm(lt):'')+stale+'</div>';
+  }else{
+    vs='<div class="rp-vs">BP ____ HR ___ RR ___ SpO₂ ___ T ___</div>';
+    lab='<div class="rp-fbs">'+cbcSvg(null)+bmpSvg(null)+'</div>';
+  }
+  c4='<div class="rp-lbl">VITALS</div>'+vs+'<div class="rp-lbl">PE (pertinent +)</div>'+RULE;
+  c5=lab+'<div class="rp-lbl">IMAGING'+oldMark(ai,"img")+'</div>'+
+    (ai&&ai.img.length?'<div class="rp-wtxt">'+ai.img.slice(0,2).map(function(x){return '<div class="rp-c2" style="margin-bottom:2px">'+esc(x)+'</div>';}).join("")+'</div>':LN);
+  var plan=ai&&ai.dx.length?'<div class="rp-tpl">'+ai.dx.map(function(x,i){return '<div class="rp-c3"><b>'+(i+1)+'.</b> '+esc(x)+'</div>';}).join("")+'</div>':'';
+  c6='<div class="rp-lbl">PLAN'+oldMark(ai,"dx")+'</div>'+plan+RULE+todos(p,2);
+  return '<div class="rp-wrow"><div class="rp-wdem">'+c1+'</div><div>'+c2+'</div><div>'+c3+'</div><div>'+c4+'</div><div class="rp-wlab">'+c5+'</div><div>'+c6+'</div></div>';
+}
+var TEAM_HEAD='<div class="rp-wh"><div>Name · PMHx</div><div>CC · Adm Dx</div><div>Overnight · Subj</div><div>Objective</div><div>Labs · Imaging</div><div>Plan</div></div>';
 function pageCss(landscape){
   var el=document.getElementById("rp-pg");
   if(!el){el=document.createElement("style");el.id="rp-pg";document.head.appendChild(el);}
@@ -960,11 +1011,11 @@ function container(){
 }
 // groups: [{title, rows:[{room,name,age,sex,dob,acct,att,dx,flag}]}]. Each group starts on its
 // own sheet (front + back), so a duplex stack can be split per resident.
-// opts.layout "wide": landscape, 3 patients per sheet, one-sided.
+// opts.layout "wide": landscape, 3 patients per sheet, one-sided. "team": same sheet, presentation order.
 function build(groups,opts){
   opts=opts||{};
   var d=new Date(),ds=(d.getMonth()+1)+"/"+d.getDate()+"/"+d.getFullYear();
-  var html="",wide=opts.layout==="wide";
+  var html="",team=opts.layout==="team",wide=opts.layout==="wide"||team;
   pageCss(wide);
   if(wide){
     groups.forEach(function(g){
@@ -973,7 +1024,9 @@ function build(groups,opts){
       var sheets=[];for(var i=0;i<list.length;i+=3)sheets.push(list.slice(i,i+3));
       var title=esc(g.title||"____");
       sheets.forEach(function(s,i){
-        html+='<div class="rp-page rp-w"><div class="rp-top"><b>Patient list</b><span>'+title+' · '+ds+'</span><span>Sheet '+(i+1)+'/'+sheets.length+'</span></div>'+WIDE_HEAD+s.map(wideRow).join("")+'</div>';
+        html+=team
+          ?'<div class="rp-page rp-w rp-tm"><div class="rp-top"><b>Team 1 · Presentation</b><span>'+title+' · '+ds+'</span><span>Sheet '+(i+1)+'/'+sheets.length+'</span></div>'+TEAM_HEAD+s.map(teamRow).join("")+'</div>'
+          :'<div class="rp-page rp-w"><div class="rp-top"><b>Patient list</b><span>'+title+' · '+ds+'</span><span>Sheet '+(i+1)+'/'+sheets.length+'</span></div>'+WIDE_HEAD+s.map(wideRow).join("")+'</div>';
       });
     });
     container().innerHTML=html;
