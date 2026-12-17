@@ -168,6 +168,8 @@ dialog input{width:100%;padding:7px 9px;border:1px solid var(--line);border-radi
   #printArea .pl-ord div{display:flex;gap:6pt;line-height:15.5pt;border-bottom:.3pt solid #ccc}
   #printArea .pl-ord .n{width:18pt;text-align:right;color:#555}
   #printArea .pl-ord .bd{font-family:Menlo,monospace;flex:1}
+  #printArea .new{display:inline-block;font-size:8.5pt;font-weight:700;letter-spacing:.04em;border:1.2pt solid #000;border-radius:3pt;padding:0 3pt;margin-left:4pt;vertical-align:1pt;line-height:1.25}
+  #printArea .pl-ord .star{margin-left:3pt;font-family:Arial,sans-serif}
   #printArea .pl-ord .who{width:20pt;color:#555}
   #printArea .pl-ord .me,#printArea .pl-ord .me .n,#printArea .pl-ord .me .who{font-weight:700;color:#000}
 }
@@ -2151,15 +2153,16 @@ function printLists(){
   const d = new Date().toLocaleDateString("en-US");
   const lists = residents.map(r=>{
     const list = byOwner(r.id);
-    return `<section><h2>${esc(r.name)} — ${list.length} patients · ${d}</h2><table>${
-      list.map(p=>`<tr><td class="b">${esc(p.bed)}</td><td class="seen"><span class="box"></span></td><td>${esc(displayName(p.name))}${p.age!=null?", "+p.age:""}</td><td class="notes"></td></tr>`).join("")
+    const nn = list.filter(p=>p.tags.n).length;
+    return `<section><h2>${esc(r.name)} — ${list.length} patients${nn?` · ${nn} new`:""} · ${d}</h2><table>${
+      list.map(p=>`<tr><td class="b">${esc(p.bed)}</td><td class="seen"><span class="box"></span></td><td>${esc(displayName(p.name))}${p.age!=null?", "+p.age:""}${p.tags.n?' <span class="new">NEW</span>':""}</td><td class="notes"></td></tr>`).join("")
     }</table></section>`;
   }).join("");
   // Meditech order: every patient in the order the census was loaded (the order the
   // attendings read in Meditech), with whose they are; "me" in bold.
   const labs = resLabels(), lab = {}, me = (residents.find(r=>r.isMe)||{}).id;
   residents.forEach((r,i)=>{ lab[r.id]=labs[i]; });
-  const ord = patients.map((p,i)=>`<div class="${p.owner===me?"me":""}"><span class="n">${i+1}</span><span class="bd">${esc(p.bed||"?")}</span><span class="who">${esc(lab[p.owner]||"—")}</span></div>`).join("");
+  const ord = patients.map((p,i)=>`<div class="${p.owner===me?"me":""}"><span class="n">${i+1}</span><span class="bd">${esc(p.bed||"?")}${p.tags.n?'<span class="star">★</span>':""}</span><span class="who">${esc(lab[p.owner]||"—")}</span></div>`).join("");
   $("#printArea").innerHTML = `<div class="pl"><div class="pl-main">${lists}</div>${patients.length?`<aside class="pl-ord"><h3>Meditech order</h3>${ord}</aside>`:""}</div>`;
   saveSplit();
   window.print();
